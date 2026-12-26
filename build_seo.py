@@ -54,12 +54,16 @@ def initials(name):
     parts=n.split()[:2]
     return ''.join(p[0] for p in parts if p) or '؟'
 
+GA_SNIPPET = """<script async src="https://www.googletagmanager.com/gtag/js?id=G-1N76YVYY2V"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-1N76YVYY2V');</script>"""
+
 def head(title,desc,canonical,extra=''):
     return f"""<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(desc)}">
 <link rel="canonical" href="{esc(canonical)}">
+{GA_SNIPPET}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="شغلنا">
 <meta property="og:title" content="{esc(title)}">
