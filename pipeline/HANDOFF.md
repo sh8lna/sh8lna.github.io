@@ -10,7 +10,7 @@ bash pipeline/run_pass.sh
 
 The script reads `SUPABASE_SERVICE_KEY`, `GITHUB_TOKEN`, and optional `SUPABASE_ACCESS_TOKEN` from environment variables or matching files in the private directory named by `SH8LNA_SECRETS_DIR`. Never put credential values or a private directory path in this repo. The optional Supabase PAT only improves governorate-count ordering; without it, the pass continues with surveying first.
 
-Run it from a clone of `sh8lna/sh8lna.github.io` (the site source and the pipeline live in the same repo). `run_pass.sh` does, in order: `collect_linkedin.py` → `prioritize.py` → `enrich_linkedin.py` → `sources/hassan_allam.py` → `ingest.py` → `build_seo.py` → `deploy.sh` (commit + push to `main`). LinkedIn search collection uses up to two pages and detail enrichment defaults to up to three pages, with 15 seconds between requests; on HTTP 429 it stops and resumes the same query on the next pass. The detail limit can be adjusted with `LINKEDIN_DETAIL_LIMIT` (maximum six).
+Run it from a clone of `sh8lna/sh8lna.github.io` (the site source and the pipeline live in the same repo). `run_pass.sh` snapshots the user-visible active-job fields before collection, then runs `collect_linkedin.py` → `prioritize.py` → `enrich_linkedin.py` → `sources/hassan_allam.py` → `ingest.py` (including translation). It snapshots the active jobs again afterward. If the canonical snapshots are identical, it exits without rebuilding static files or pushing. If any active job was added, removed, or materially changed, it runs `build_seo.py` and then `deploy.sh` (commit + push to `main`). LinkedIn search collection uses up to two pages and detail enrichment defaults to up to three pages, with 15 seconds between requests; on HTTP 429 it stops and resumes the same query on the next pass. The detail limit can be adjusted with `LINKEDIN_DETAIL_LIMIT` (maximum six).
 
 ## Credentials (names only — nothing secret is in this repo)
 
@@ -32,8 +32,8 @@ The fine-grained GitHub PAT `Shoghlna site deploy Dec 2026` was issued on Decemb
 
 - **Source of truth: the Supabase `jobs` table** (project `ulixfegclxrfyqznfxsg`). Public read is RLS-limited to `is_active = true`; admin writes are RLS-scoped to the owner's Google account. Columns include `title`, `title_ar`, `description`, `description_ar`, `company`, `governorate`, `city`, `category`, `source`, `source_url`, `posted_at`, `is_active`, `check_status`, `last_checked_at`.
 - The website reads `data/jobs.json` (rebuilt by `build_seo.py` from Supabase) and falls back to Supabase directly.
-- **State files are transient** (`$SH8LNA_DATA`, default `/tmp`): `li_items.json`, `li_all.json`, `enriched.json`, `amazon.json`, `ha_jobs.json`, `queue.json`. `collect_linkedin.py` creates `li_items.json` from public Egypt search pages each run, so no pre-existing `/tmp` file is required. The search rotation cursor is committed as `pipeline/linkedin_state.json`. A fresh run only adds or updates rows; it never deletes existing jobs.
-- Static output (`job/`, `jobs/`, `categories/`, `sitemap.xml`, `data/jobs.json`) is generated beside `build_seo.py` and committed by `deploy.sh`.
+- **State files are transient** (`$SH8LNA_DATA`, default `/tmp`): `li_items.json`, `li_all.json`, `enriched.json`, `amazon.json`, `ha_jobs.json`, `queue.json`. `collect_linkedin.py` creates `li_items.json` from public Egypt search pages each run, so no pre-existing `/tmp` file is required. The search rotation cursor is `pipeline/linkedin_state.json`; a successful search advances it locally, and a later data-change publish includes it. A fresh run only adds or updates rows; it never deletes existing jobs.
+- Static output (`job/`, `jobs/`, `categories/`, `sitemap.xml`, `data/jobs.json`) is generated only when the active-job snapshot changes, then committed by `deploy.sh`.
 
 ## Stages
 
@@ -47,7 +47,8 @@ The fine-grained GitHub PAT `Shoghlna site deploy Dec 2026` was issued on Decemb
 | `translate.py` | Machine-translates `title`/`description` to Arabic via the keyless `clients5.google.com/translate_a/t?client=dict-chrome-ex` endpoint. |
 | `fix_titles.py` | Strips English posting noise ("is hiring", "vacancy", company suffixes) before translating, and retranslates awkward long Arabic titles. Run manually when titles look bad. |
 | `check_links.py` | HEAD-checks `source_url` values and writes `check_status` / `last_checked_at`. |
-| `deploy.sh` | `git add -A`, commit, push to `main`. GitHub Pages rebuilds in 40-90s. |
+| `build_seo.py` | Builds the static site and removes generated job-detail directories not represented by active jobs. `--snapshot-only` returns a stable JSON snapshot of user-visible active-job fields without writing site files. |
+| `deploy.sh` | `git add -A`, commit, push to `main`. Used only after the active-job snapshot changes; GitHub Pages rebuilds in 40-90s. |
 
 ## Data-quality rules (do not break these)
 

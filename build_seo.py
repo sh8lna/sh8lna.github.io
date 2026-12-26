@@ -1,4 +1,4 @@
-import json, os, re, urllib.request, html, datetime, unicodedata
+import json, os, re, urllib.request, html, datetime, unicodedata, sys
 
 SB='https://ulixfegclxrfyqznfxsg.supabase.co'
 KEY='sb_publishable_zo1RzDcldgsBGg8PeJc4hA_rUCBhFJt'
@@ -35,6 +35,14 @@ def fetch_jobs():
     url=SB+'/rest/v1/jobs?select=id,title,title_ar,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url,description,description_ar,created_at&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000'
     r=urllib.request.Request(url,headers={'apikey':KEY,'Authorization':'Bearer '+KEY})
     return json.loads(urllib.request.urlopen(r,timeout=60).read().decode())
+
+SNAPSHOT_FIELDS=('id','title','title_ar','company','governorate','city','category','employment_type','posted_at','expires_at','source','source_url','description','description_ar')
+
+def snapshot_jobs():
+    """Canonical user-visible active-job fields for deciding whether a rebuild is needed."""
+    rows=fetch_jobs()
+    snapshot=[{k:row.get(k) for k in SNAPSHOT_FIELDS} for row in rows]
+    return sorted(snapshot,key=lambda row:str(row.get('id') or ''))
 
 def ar_date(d):
     if not d: return ''
@@ -299,4 +307,8 @@ def main():
     cleanup_stale_job_pages(jobs)
     print('pages',len(urls),'govs',len(govs),'cats',len(cats),'jobs',len(jobs))
 
-main()
+if __name__ == '__main__':
+    if '--snapshot-only' in sys.argv:
+        print(json.dumps(snapshot_jobs(),ensure_ascii=False,sort_keys=True,separators=(',',':')))
+    else:
+        main()
