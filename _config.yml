@@ -1,0 +1,6 @@
+# Keep build tooling and docs out of the published site.
+exclude:
+  - pipeline
+  - build_seo.py
+  - build_seo.py.bak
+  - __pycache__

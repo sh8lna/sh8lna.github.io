@@ -37,10 +37,19 @@ $('sendlink').onclick = async () => {
   msg('بنجهّز اللينك…');
   const { error } = await db.auth.signInWithOtp({
     email,
-    options: { emailRedirectTo: location.origin + '/admin/', shouldCreateUser: true }
+    options: { emailRedirectTo: location.origin + '/admin/', shouldCreateUser: false }
   });
   if (error) { msg('مش قادر أبعت اللينك: ' + error.message, 'err'); return; }
   msg('اتبعت لينك الدخول على ' + email + '. افتح الإيميل واضغط اللينك.', 'ok');
+};
+
+$('googlebtn').onclick = async () => {
+  msg('بنجهّز الدخول بجوجل…');
+  const { error } = await db.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: location.origin + '/admin/' }
+  });
+  if (error) msg('مش قادر أفتح جوجل: ' + error.message, 'err');
 };
 
 $('signout').onclick = async () => { await db.auth.signOut(); location.reload(); };

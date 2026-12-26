@@ -10,6 +10,7 @@
 
   function dec(s){var v=String(s==null?'':s);for(var i=0;i<3&&v.indexOf('&')!==-1;i++){var n=v.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#0?39;/g,"'").replace(/&apos;/g,"'").replace(/&nbsp;/g,' ');if(n===v)break;v=n;}return v;}
   function esc(s){return dec(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function safeUrl(u){var s=String(u==null?'':u).trim();return /^https?:\/\//i.test(s)?s:'#';}
   function $(id){return document.getElementById(id);}
   function ls(k){try{return JSON.parse(localStorage.getItem(k)||'[]');}catch(e){return [];}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
@@ -213,7 +214,7 @@
         (j.posted_at?'<span class="chip">نُشرت '+esc(arDate(j.posted_at))+'</span>':'')+
         (j.expires_at?'<span class="chip">آخر ميعاد '+esc(arDate(j.expires_at))+'</span>':'')+
       '</div>'+
-      '<a class="apply-btn" href="'+esc(j.source_url)+'" target="_blank" rel="noopener nofollow">قدّم على الصفحة الأصلية ↗</a>'+
+      '<a class="apply-btn" href="'+esc(safeUrl(j.source_url))+'" target="_blank" rel="noopener nofollow">قدّم على الصفحة الأصلية ↗</a>'+
       '<div class="detail-actions"><button class="icon-btn'+(saved?' on':'')+'" data-save="'+esc(j.id)+'">'+(saved?'محفوظة':'حفظ الوظيفة')+'</button>'+
         '<button class="icon-btn" data-share="'+esc(j.id)+'">مشاركة</button>'+
         '<button class="icon-btn" data-copy="'+esc(j.id)+'">نسخ الرابط</button></div>'+

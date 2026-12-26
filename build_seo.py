@@ -10,6 +10,14 @@ CAT_SLUG={'مساحة':('surveying','وظائف مساحة'),'أمن وحراس�
 
 def esc(s): return html.escape(str(s or ''),quote=True)
 
+def ldjson(d):
+    # JSON for a <script> block: escape <, > and & so a scraped value cannot close the tag
+    return json.dumps(d,ensure_ascii=False).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
+
+def safe_url(u):
+    u=str(u or '').strip()
+    return u if re.match(r'^https?://',u,re.I) else '#'
+
 def t_ar(j):
     return dec(j.get('title_ar') or j.get('title') or '')
 
@@ -178,12 +186,12 @@ def job_page(j):
     orig_html=('')
     if j.get('title_ar') and j.get('description'):
         orig_html='<details class="orig"><summary>النص الأصلي (إنجليزي)</summary><div class="desc" dir="ltr"><strong>%s</strong><br><br>%s</div></details>'%(esc(j.get('title') or ''),esc(j.get('description') or ''))
-    return f"""<!DOCTYPE html><html lang="ar" dir="rtl"><head>{head(title,desc,canonical,'<script type="application/ld+json">%s</script>'%json.dumps(ld,ensure_ascii=False))}</head><body>
+    return f"""<!DOCTYPE html><html lang="ar" dir="rtl"><head>{head(title,desc,canonical,'<script type="application/ld+json">%s</script>'%ldjson(ld))}</head><body>
 {nav('')}<main class="detail-wrap"><div class="detail">
 <nav class="crumbs small muted" aria-label="مسار"><a href="/">الرئيسية</a> / <a href="/jobs/{GOV_SLUG.get(j['governorate'],'')}/">وظائف {esc(j['governorate'])}</a> / <span>{esc(t_ar(j))}</span></nav>
 <div class="job-head" style="margin-top:12px"><div class="co-logo" aria-hidden="true">{esc(initials(j.get('company')))}</div><div><h1>{esc(t_ar(j))}</h1>{('<p class="job-title-en" dir="ltr">%s</p>'%esc(j.get('title'))) if (j.get('title') and j.get('title_ar') and j.get('title')!=j.get('title_ar')) else ''}<p class="job-company">{esc(j.get('company') or '')}{(' · '+esc(j['city'])) if j.get('city') else ''}</p></div></div>
 <div class="meta chips">{''.join(chips)}</div>
-<a class="apply-btn" href="{esc(j.get('source_url'))}" target="_blank" rel="noopener nofollow">قدّم على الصفحة الأصلية ↗</a>
+<a class="apply-btn" href="{esc(safe_url(j.get('source_url')))}" target="_blank" rel="noopener nofollow">قدّم على الصفحة الأصلية ↗</a>
 <div class="desc">{desc_html}</div>
 {orig_html}
 <div class="note">المصدر: {esc(j.get('source') or 'مصدر عام')} · الوظيفة معروضة زي ما هي من المصدر، والتقديم بيتم على الصفحة الأصلية. لو الإعلان اتقفل، اللينك الأصلي هو المرجع.</div>
