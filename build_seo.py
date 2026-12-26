@@ -134,15 +134,18 @@ def card(j):
         esc(initials(j.get('company'))),job_url(j),esc(t_ar(j)),('' if not (j.get('title') and j.get('title_ar') and j.get('title')!=j.get('title_ar')) else '<p class="job-title-en" dir="ltr">%s</p>'%esc(j.get('title'))),esc(j.get('company') or 'شركة'),
         (' · '+esc(j['city'])) if j.get('city') else '', ''.join(chips),esc(ar_date(j.get('posted_at'))),job_url(j))
 
-def listing_page(title,desc,h1,intro,rows,canonical,extra_head='',govs=(),cats=()):
+def listing_page(title,desc,h1,intro,rows,canonical,extra_head='',govs=(),cats=(),show_browse=True):
     body=''.join(card(j) for j in rows)
+    browse=''
+    if show_browse:
+        browse=('<section class="section" style="padding-bottom:0"><div class="section-head"><h2 style="font-size:18px">تصفّح كمان</h2></div>'
+          '<div class="tiles">'+''.join('<a class="tile" href="/jobs/%s/"><span>%s</span><span class="count">%d</span></a>'%(s,esc(x),n) for x,s,n in govs[:12])+''.join('<a class="tile" href="/jobs/%s/"><span>%s</span><span class="count">%d</span></a>'%(s,esc(l),n) for x,s,l,n in cats[:8])+'</div></section>')
     return f"""<!DOCTYPE html><html lang="ar" dir="rtl"><head>{head(title,desc,canonical,extra_head)}</head><body>
 {nav('jobs')}<main class="wrap" style="padding-top:26px">
 <nav class="crumbs small muted" aria-label="مسار"><a href="/">الرئيسية</a> / <span>{esc(h1)}</span></nav>
 <div class="section-head" style="margin-top:10px"><div><h1 style="font-size:clamp(20px,3vw,28px);color:var(--navy);margin:0">{esc(h1)}</h1><p>{esc(intro)}</p></div><a class="link-more" href="/#/jobs">كل الوظايف ←</a></div>
 <div class="jobs-grid">{body}</div>
-<section class="section" style="padding-bottom:0"><div class="section-head"><h2 style="font-size:18px">تصفّح كمان</h2></div>
-<div class="tiles">{''.join('<a class="tile" href="/jobs/%s/"><span>%s</span><span class="count">%d</span></a>'%(s,esc(x),n) for x,s,n in govs[:12])}{''.join('<a class="tile" href="/jobs/%s/"><span>%s</span><span class="count">%d</span></a>'%(s,esc(l),n) for x,s,l,n in cats[:8])}</div></section>
+{browse}
 </main>{footer([(x,s) for x,s,n in govs],[(x,s,l) for x,s,l,n in cats])}</body></html>"""
 
 def job_page(j):
@@ -232,7 +235,7 @@ def main():
         'كل تخصصات الوظايف على شغلنا بعدّاد وظايف لكل تخصص، من المساحة والهندسة للمحاسبة والمبيعات.',
         'كل التخصصات',
         'كل التصنيفات الموجودة على المنصة، وبعدد الوظايف المتاحة في كل واحد.',
-        [], BASE+'/categories/', govs=govs, cats=cats)
+        [], BASE+'/categories/', govs=govs, cats=cats, show_browse=False)
     insert='<div class="tiles">%s</div><h2 style="font-size:20px;color:var(--navy);margin:30px 0 12px">المحافظات</h2><div class="tiles">%s</div>'%(cat_rows,gov_rows)
     cat_html=cat_html.replace('</main>', insert+'</main>')
     write(os.path.join(ROOT,'categories','index.html'), cat_html)
