@@ -88,6 +88,9 @@ _BLOG_FALLBACK=[('إزاي تكتب CV يعدّي فلتر ATS في 2026 (خطو
  ('أخطاء بتخلي الشركة ترفضك من أول دقيقة','2026/12/blog-post_430.html'),
  ('شغلنا: موقع وظايف مصر وإزاي تستخدمه صح','2026/12/blog-post_725.html')]
 
+from functools import lru_cache
+
+@lru_cache(maxsize=1)
 def blog_posts(limit=6):
     try:
         import urllib.request as _u

@@ -10,7 +10,7 @@ bash pipeline/run_pass.sh
 
 The script reads `SUPABASE_SERVICE_KEY`, `GITHUB_TOKEN`, and optional `SUPABASE_ACCESS_TOKEN` from environment variables or matching files in the private directory named by `SH8LNA_SECRETS_DIR`. Never put credential values or a private directory path in this repo. The optional Supabase PAT only improves governorate-count ordering; without it, the pass continues with surveying first.
 
-Run it from a clone of `sh8lna/sh8lna.github.io` (the site source and the pipeline live in the same repo). `run_pass.sh` does, in order: `collect_linkedin.py` → `prioritize.py` → `enrich_linkedin.py` → `sources/hassan_allam.py` → `ingest.py` → `build_seo.py` → `deploy.sh` (commit + push to `main`). LinkedIn search collection uses up to two pages and detail enrichment up to six, with 15 seconds between requests; on HTTP 429 it stops and resumes the same query on the next pass.
+Run it from a clone of `sh8lna/sh8lna.github.io` (the site source and the pipeline live in the same repo). `run_pass.sh` does, in order: `collect_linkedin.py` → `prioritize.py` → `enrich_linkedin.py` → `sources/hassan_allam.py` → `ingest.py` → `build_seo.py` → `deploy.sh` (commit + push to `main`). LinkedIn search collection uses up to two pages and detail enrichment defaults to up to three pages, with 15 seconds between requests; on HTTP 429 it stops and resumes the same query on the next pass. The detail limit can be adjusted with `LINKEDIN_DETAIL_LIMIT` (maximum six).
 
 ## Credentials (names only — nothing secret is in this repo)
 
@@ -41,7 +41,7 @@ The fine-grained GitHub PAT `Shoghlna site deploy Dec 2026` was issued on Decemb
 | --- | --- |
 | `collect_linkedin.py` | Searches two public LinkedIn Egypt job result pages per pass: surveying first and one rotating keyword. Writes candidate URLs from the result cards; HTTP 429 stops collection without advancing the cursor. |
 | `prioritize.py` | Surveying titles are always first; when the optional PAT works, least-covered governorates break ties. |
-| `enrich_linkedin.py` | Fetches up to six remaining LinkedIn detail pages sequentially, 15 seconds apart, and stops on HTTP 429. Stores `JobPosting` JSON-LD into `enriched.json`. |
+| `enrich_linkedin.py` | Fetches up to three remaining LinkedIn detail pages by default (configurable up to six), sequentially and 15 seconds apart, and stops on HTTP 429. Stores `JobPosting` JSON-LD into `enriched.json`. |
 | `sources/hassan_allam.py` | Reads Hassan Allam's careers page (`__NEXT_DATA__` → `jobsList`), keeps Egypt-only roles (location is in `acf.job.code`), writes `ha_jobs.json`. |
 | `ingest.py` | Merges all sources, applies the Egypt-only guard, maps city → governorate and title → category, upserts to Supabase, then calls `translate.py` for any row with no Arabic yet. |
 | `translate.py` | Machine-translates `title`/`description` to Arabic via the keyless `clients5.google.com/translate_a/t?client=dict-chrome-ex` endpoint. |
@@ -59,7 +59,7 @@ The fine-grained GitHub PAT `Shoghlna site deploy Dec 2026` was issued on Decemb
 
 ## Known limits (as of 2026-12-26)
 
-- **LinkedIn**: HTTP 429 after roughly 4-8 page fetches per pass. The committed collector uses at most two search pages, then enrichment uses at most six detail pages, with 15-second spacing. On 429 it stops without retrying or advancing the search cursor; the next 4-hour pass resumes that keyword. `eg.linkedin.com` may be less throttled than `www`.
+- **LinkedIn**: HTTP 429 has occurred after a handful of page fetches. Search is limited to two pages; detail enrichment defaults to three pages with 15-second spacing and can be raised gradually with `LINKEDIN_DETAIL_LIMIT` after timing shows safe headroom. On 429 it stops without retrying or advancing the search cursor; the next 4-hour pass resumes that keyword. `eg.linkedin.com` may be less throttled than `www`.
 - **Orascom Construction**: Oracle Recruiting REST works (`fa-esco-saasfaprod1.fa.ocs.oraclecloud.com`, `siteNumber=CX_1001`) but returns only 8 open Egypt reqs and all say just "Egypt" with no city, so they cannot be placed in a governorate. Nothing ingested.
 - **Arab Contractors**: `arabcont.com/Hiring` currently renders zero openings (empty state). Nothing to ingest.
 - **Blocked sources**: Wuzzuf, Bayon, Alion, NeoJeen, Workable return 403 or no JSON-LD.
