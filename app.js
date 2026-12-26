@@ -1,190 +1,285 @@
-/* شغلنا — jobs board reading public listings from Supabase. */
+/* شغلنا — واجهة الوظايف (Supabase public read + localStorage للحفظ) */
 (function () {
   'use strict';
-
   var SB = 'https://ulixfegclxrfyqznfxsg.supabase.co';
   var KEY = 'sb_publishable_zo1RzDcldgsBGg8PeJc4hA_rUCBhFJt';
   var app = document.getElementById('app');
-
   var jobs = [];
-  var state = { q: '', gov: '', cat: '' };
-  var GOVS = ['القاهرة','الجيزة','الإسكندرية','القليوبية','الشرقية','الدقهلية','الغربية','المنوفية','البحيرة','كفر الشيخ','دمياط','بورسعيد','الإسماعيلية','السويس','شمال سيناء','جنوب سيناء','بني سويف','الفيوم','المنيا','أسيوط','سوهاج','قنا','الأقصر','أسوان','البحر الأحمر','الوادي الجديد','مطروح'];
+  var state = { q: '', company: '', gov: '', cat: '', type: '', days: '', sort: 'new' };
+  var SAVED = 'sh8lna_saved', VIEWED = 'sh8lna_viewed';
 
-  function dec(s) {
-    var v = String(s == null ? '' : s);
-    for (var i = 0; i < 3 && v.indexOf('&') !== -1; i++) {
-      var n = v
-        .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&apos;/g, "'")
-        .replace(/&nbsp;/g, ' ');
-      if (n === v) break;
-      v = n;
-    }
-    return v;
+  function dec(s){var v=String(s==null?'':s);for(var i=0;i<3&&v.indexOf('&')!==-1;i++){var n=v.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#0?39;/g,"'").replace(/&apos;/g,"'").replace(/&nbsp;/g,' ');if(n===v)break;v=n;}return v;}
+  function esc(s){return dec(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function $(id){return document.getElementById(id);}
+  function ls(k){try{return JSON.parse(localStorage.getItem(k)||'[]');}catch(e){return [];}}
+  function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+  function savedIds(){return ls(SAVED);}
+  function isSaved(id){return savedIds().indexOf(id)!==-1;}
+  function toggleSave(id){
+    var a=savedIds(),i=a.indexOf(id);
+    if(i===-1){a.unshift(id);toast('اتحفظت في المحفوظة');}else{a.splice(i,1);toast('اتشالت من المحفوظة');}
+    lsSet(SAVED,a.slice(0,200));render();
   }
-
-  function esc(s) {
-    return dec(s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
+  function pushViewed(id){
+    var a=ls(VIEWED).filter(function(x){return x!==id;});
+    a.unshift(id);lsSet(VIEWED,a.slice(0,50));
   }
-
-  function arDate(d) {
-    if (!d) return '';
-    try {
-      var dt = new Date(d + 'T00:00:00');
-      var diff = Math.floor((Date.now() - dt.getTime()) / 86400000);
-      if (diff <= 0) return 'النهاردة';
-      if (diff === 1) return 'امبارح';
-      if (diff < 7) return 'قبل ' + diff + ' أيام';
-      if (diff < 30) return 'قبل ' + Math.floor(diff / 7) + ' أسابيع';
-      return dt.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' });
-    } catch (e) { return ''; }
+  function arDate(d){
+    if(!d)return '';
+    try{var dt=new Date(d+'T00:00:00');var diff=Math.floor((Date.now()-dt.getTime())/86400000);
+      if(diff<=0)return 'النهاردة';if(diff===1)return 'امبارح';if(diff<7)return 'قبل '+diff+' أيام';
+      if(diff<30)return 'قبل '+Math.floor(diff/7)+' أسابيع';
+      return dt.toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'});}catch(e){return '';}
   }
+  function daysAgo(d){if(!d)return 9999;try{return Math.floor((Date.now()-new Date(d+'T00:00:00').getTime())/86400000);}catch(e){return 9999;}}
+  function initials(name){
+    var n=dec(name||'?').trim();if(!n)return '؟';
+    var parts=n.split(/\s+/).slice(0,2);
+    return parts.map(function(p){return p.charAt(0);}).join('');
+  }
+  function toast(msg){
+    var t=document.createElement('div');t.className='toast';t.textContent=msg;
+    document.body.appendChild(t);setTimeout(function(){t.remove();},2200);
+  }
+  var toastCss='.toast{position:fixed;inset-inline:0;bottom:24px;margin:auto;width:max-content;background:#0b1b34;color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;z-index:99;box-shadow:0 10px 30px rgba(0,0,0,.25)}';
+  (function(){var s=document.createElement('style');s.textContent=toastCss;document.head.appendChild(s);})();
 
-  async function loadJobs() {
-    var url = SB + '/rest/v1/jobs?select=id,title,company,governorate,city,category,employment_type,posted_at,source,source_url,description&is_active=eq.true&order=posted_at.desc.nullslast&limit=500';
-    var r = await fetch(url, { headers: { apikey: KEY, Authorization: 'Bearer ' + KEY } });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+  async function loadJobs(){
+    var url=SB+'/rest/v1/jobs?select=id,title,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url,description&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000';
+    var r=await fetch(url,{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
+    if(!r.ok)throw new Error('HTTP '+r.status);
     return r.json();
   }
 
-  function filtered() {
-    var q = state.q.trim().toLowerCase();
-    return jobs.filter(function (j) {
-      if (state.gov && j.governorate !== state.gov) return false;
-      if (state.cat && j.category !== state.cat) return false;
-      if (q) {
-        var hay = [j.title, j.company, j.city, j.category, j.description].join(' ').toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
-      }
+  function counts(key){var s={};jobs.forEach(function(j){if(j[key])s[j[key]]=(s[j[key]]||0)+1;});return s;}
+  function sortedKeys(obj){return Object.keys(obj).sort(function(a,b){return obj[b]-obj[a];});}
+
+  function filtered(){
+    var q=state.q.trim().toLowerCase(),co=state.company.trim().toLowerCase();
+    var out=jobs.filter(function(j){
+      if(state.gov&&j.governorate!==state.gov)return false;
+      if(state.cat&&j.category!==state.cat)return false;
+      if(state.type&&j.employment_type!==state.type)return false;
+      if(state.days&&daysAgo(j.posted_at)>Number(state.days))return false;
+      if(co&&String(j.company||'').toLowerCase().indexOf(co)===-1)return false;
+      if(q){var hay=[j.title,j.company,j.city,j.category,j.description].join(' ').toLowerCase();if(hay.indexOf(q)===-1)return false;}
       return true;
     });
+    out.sort(function(a,b){
+      var A=a.posted_at||'',B=b.posted_at||'';
+      if(state.sort==='old')return A<B?-1:A>B?1:0;
+      return A>B?-1:A<B?1:0;
+    });
+    return out;
   }
 
-  function cats() {
-    var s = {};
-    jobs.forEach(function (j) { if (j.category) s[j.category] = (s[j.category] || 0) + 1; });
-    return Object.keys(s).sort(function (a, b) { return s[b] - s[a]; });
+  function card(j){
+    var saved=isSaved(j.id),fresh=daysAgo(j.posted_at)<=3;
+    return '<article class="job-card fade-up">'+
+      '<div class="job-head"><div class="co-logo" aria-hidden="true">'+esc(initials(j.company))+'</div>'+
+        '<div><h3 class="job-title"><a href="#/job/'+esc(j.id)+'">'+esc(j.title)+'</a></h3>'+
+        '<p class="job-company">'+esc(j.company||'شركة')+(j.city?' · '+esc(j.city):'')+'</p></div></div>'+
+      '<div class="chips">'+(fresh?'<span class="badge-new">جديد</span>':'')+
+        '<span class="chip gov">'+esc(j.governorate||'مصر')+'</span>'+
+        (j.category?'<span class="chip">'+esc(j.category)+'</span>':'')+
+        (j.employment_type?'<span class="chip type">'+esc(j.employment_type)+'</span>':'')+
+      '</div>'+
+      '<div class="job-foot"><span>'+esc(arDate(j.posted_at))+'</span><div class="card-actions">'+
+        '<button class="icon-btn'+(saved?' on':'')+'" data-save="'+esc(j.id)+'" aria-pressed="'+saved+'" title="حفظ الوظيفة">'+(saved?'محفوظة':'حفظ')+'</button>'+
+        '<button class="icon-btn" data-share="'+esc(j.id)+'" title="مشاركة">مشاركة</button>'+
+        '<a class="icon-btn" href="#/job/'+esc(j.id)+'">التفاصيل</a>'+
+      '</div></div></article>';
   }
 
-  function govs() {
-    var s = {};
-    jobs.forEach(function (j) { if (j.governorate) s[j.governorate] = (s[j.governorate] || 0) + 1; });
-    return Object.keys(s).sort(function (a, b) { return s[b] - s[a]; });
+  function searchPanel(){
+    var g=counts('governorate'),c=counts('category');
+    return '<section class="hero"><div class="wrap">'+
+      '<h1>مستقبلك المهني يبدأ من هنا</h1>'+
+      '<p class="lead">اكتشف أحدث فرص العمل في جميع محافظات مصر — وكل وظيفة بلينك التقديم الأصلي.</p>'+
+      '<div class="search-panel">'+
+        '<div class="fld"><label for="sq">اسم الوظيفة</label><input id="sq" type="search" placeholder="مثال: محاسب، مهندس مدني" value="'+esc(state.q)+'"></div>'+
+        '<div class="fld"><label for="sco">اسم الشركة</label><input id="sco" type="search" placeholder="مثال: Amazon" value="'+esc(state.company)+'"></div>'+
+        '<div class="fld"><label for="sgov">المحافظة</label><select id="sgov"><option value="">كل المحافظات</option>'+sortedKeys(g).map(function(k){return '<option'+(state.gov===k?' selected':'')+'>'+esc(k)+'</option>';}).join('')+'</select></div>'+
+        '<div class="fld"><label for="scat">المجال</label><select id="scat"><option value="">كل المجالات</option>'+sortedKeys(c).map(function(k){return '<option'+(state.cat===k?' selected':'')+'>'+esc(k)+'</option>';}).join('')+'</select></div>'+
+        '<button class="btn" id="sgo">ابحث</button>'+
+      '</div>'+
+      '<div class="hero-stats"><span><b>'+jobs.length+'</b> وظيفة متاحة</span><span><b>'+Object.keys(g).length+'</b> محافظة</span><span><b>'+Object.keys(c).length+'</b> مجال</span></div>'+
+    '</div></section>';
   }
 
-  function card(j) {
-    return '<article class="job-card">' +
-      '<div class="job-top"><h3 class="job-title"><a href="#/job/' + esc(j.id) + '">' + esc(j.title) + '</a></h3></div>' +
-      '<div class="job-company">' + esc(j.company || 'شركة') + '</div>' +
-      '<div class="chips">' +
-        '<span class="chip gov">' + esc(j.governorate || 'مصر') + '</span>' +
-        (j.category ? '<span class="chip">' + esc(j.category) + '</span>' : '') +
-        (j.employment_type ? '<span class="chip">' + esc(j.employment_type) + '</span>' : '') +
-      '</div>' +
-      '<div class="job-foot"><span>' + arDate(j.posted_at) + '</span>' +
-        '<a class="job-link" href="#/job/' + esc(j.id) + '">شوف التفاصيل</a></div>' +
-    '</article>';
+  function tiles(obj,prefix,limit){
+    var keys=sortedKeys(obj);if(limit)keys=keys.slice(0,limit);
+    return '<div class="tiles">'+keys.map(function(k){
+      return '<a class="tile" href="#/'+prefix+'/'+encodeURIComponent(k)+'"><span>'+esc(k)+'</span><span class="count">'+obj[k]+'</span></a>';
+    }).join('')+'</div>';
   }
 
-  function listView() {
-    var f = filtered();
-    var gs = govs(), cs = cats();
-    var govOpts = ['<option value="">كل المحافظات</option>'].concat(gs.map(function (g) {
-      return '<option value="' + esc(g) + '"' + (state.gov === g ? ' selected' : '') + '>' + esc(g) + '</option>';
-    })).join('');
-    var catOpts = ['<option value="">كل المجالات</option>'].concat(cs.map(function (c) {
-      return '<option value="' + esc(c) + '"' + (state.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>';
-    })).join('');
+  function homeView(){
+    var g=counts('governorate'),c=counts('category');
+    var newest=jobs.slice().sort(function(a,b){return (b.posted_at||'')>(a.posted_at||'')?1:-1;}).slice(0,6);
+    var featured=jobs.filter(function(j){return j.company&&j.description&&daysAgo(j.posted_at)<=14;}).slice(0,4);
+    app.innerHTML=searchPanel()+
+      '<section class="section"><div class="wrap"><div class="section-head"><div><h2>وظايف مضافة حديثاً</h2><p>آخر الإعلانات اللي وصلت للمنصة</p></div><a class="link-more" href="#/jobs">كل الوظايف ←</a></div>'+
+        '<div class="jobs-grid">'+newest.map(card).join('')+'</div></div></section>'+
+      (featured.length?'<section class="section" style="padding-top:0"><div class="wrap"><div class="section-head"><div><h2>وظايف مختارة</h2><p>إعلانات حديثة بتفاصيل كاملة وشركة معروفة</p></div></div><div class="jobs-grid">'+featured.map(card).join('')+'</div></div></section>':'')+
+      '<section class="section" style="padding-top:0"><div class="wrap"><div class="section-head"><div><h2>التخصصات الأكثر طلباً</h2><p>اضغط على أي مجال تشوف وظايفه</p></div></div>'+tiles(c,'cat')+'</div></section>'+
+      '<section class="section" style="padding-top:0"><div class="wrap"><div class="section-head"><div><h2>تصفّح حسب المحافظة</h2><p>الـ27 محافظة، وكل واحدة فيها وظايفها</p></div></div>'+tiles(g,'gov')+'</div></section>'+
+      '<section class="section" style="padding-top:0"><div class="wrap"><div class="section-head"><div><h2>إزاي تستخدم شغلنا</h2><p>تلات خطوات وبس</p></div></div><div class="steps">'+
+        '<div class="step"><div class="n">1</div><h3>ابحث</h3><p class="small muted">اختار محافظتك ومجالك، أو اكتب اسم الوظيفة أو الشركة.</p></div>'+
+        '<div class="step"><div class="n">2</div><h3>افتح التفاصيل</h3><p class="small muted">اقرا الوصف والمهام والشروط، واحفظ الوظيفة لو عايز ترجع لها.</p></div>'+
+        '<div class="step"><div class="n">3</div><h3>قدّم من المصدر</h3><p class="small muted">زرار التقديم بيوديك على صفحة الشركة الأصلية، وهناك تبعت بياناتك.</p></div>'+
+      '</div></div></section>'+
+      '<section class="section" style="padding-top:0"><div class="wrap"><div class="section-head"><div><h2>ليه شغلنا؟</h2></div></div><div class="why">'+
+        '<div class="why-item"><h3>وظايف حقيقية بس</h3><p>كل إعلان متجمّع من مصدر عام ومعاه لينك أصلي. مفيش وظايف مكتوبة بالإيد.</p></div>'+
+        '<div class="why-item"><h3>كل مصر مش القاهرة بس</h3><p>الـ27 محافظة موجودة، مش المدينتين الكبار بس.</p></div>'+
+        '<div class="why-item"><h3>مفيش تسجيل ولا CV</h3><p>مش بنطلب منك حساب ولا سيرة ذاتية. بتدوّر وتقدّم من عند الشركة.</p></div>'+
+        '<div class="why-item"><h3>مجاني بالكامل</h3><p>مفيش نسخة مدفوعة ولا إعلانات بتطلب بياناتك.</p></div>'+
+      '</div></div></section>';
+    wireSearch();
+  }
 
-    app.innerHTML =
-      '<section class="cover"><div class="wrap">' +
-        '<h1>لاقي شغلك في أي محافظة</h1>' +
-        '<p>وظايف حقيقية متجمّعة من مصادر عامة، ومحدّثة كل يوم — وكل وظيفة بلينك التقديم الأصلي.</p>' +
-        '<div class="search-box"><input id="q" type="search" placeholder="دوّر على وظيفة أو شركة…" value="' + esc(state.q) + '" aria-label="بحث"><button id="qbtn">دوّر</button></div>' +
-        '<div class="cover-stats"><span>' + jobs.length + ' وظيفة متاحة</span><span>' + gs.length + ' محافظة</span><span>آخر تحديث: النهاردة</span></div>' +
-      '</div></section>' +
-      '<div class="wrap">' +
-        '<div class="filters"><div class="filters-row">' +
-          '<div class="field"><label for="gov">المحافظة</label><select id="gov">' + govOpts + '</select></div>' +
-          '<div class="field"><label for="cat">المجال</label><select id="cat">' + catOpts + '</select></div>' +
-          '<div class="field"><label for="qs">بحث بالاسم</label><input id="qs" type="search" placeholder="مثال: محاسب" value="' + esc(state.q) + '"></div>' +
-          '<button class="reset" id="reset">امسح الفلاتر</button>' +
-        '</div></div>' +
-        '<div class="result-line"><span id="count">' + f.length + ' وظيفة</span><span>' + (state.gov || state.cat || state.q ? 'نتايج مفلترة' : 'كل الوظايف') + '</span></div>' +
-        '<div class="jobs">' + (f.length ? f.map(card).join('') : '<div class="empty">مفيش وظايف مطابقة للفلتر ده. جرّب محافظة تانية أو امسح الفلاتر.</div>') + '</div>' +
-      '</div>';
+  function wireSearch(){
+    function apply(){
+      state.q=($('sq')||{}).value||'';state.company=($('sco')||{}).value||'';
+      state.gov=($('sgov')||{}).value||'';state.cat=($('scat')||{}).value||'';
+      location.hash='#/jobs';
+    }
+    if($('sgo'))$('sgo').onclick=apply;
+    ['sq','sco'].forEach(function(id){var el=$(id);if(el)el.addEventListener('keydown',function(e){if(e.key==='Enter')apply();});});
+    ['sgov','scat'].forEach(function(id){var el=$(id);if(el)el.addEventListener('change',apply);});
+  }
 
-    var q = document.getElementById('q'), qs = document.getElementById('qs');
-    function apply() {
-      state.q = (qs.value || q.value || '').trim();
+  function jobsView(){
+    var f=filtered(),g=counts('governorate'),c=counts('category'),types=counts('employment_type');
+    var opts=function(obj,cur,all){return '<option value="">'+all+'</option>'+sortedKeys(obj).map(function(k){return '<option'+(cur===k?' selected':'')+'>'+esc(k)+'</option>';}).join('');};
+    app.innerHTML='<div class="wrap jobs-layout">'+
+      '<aside class="filters"><h3>فلترة النتايج</h3>'+
+        '<div class="fld"><label for="fq">اسم الوظيفة</label><input id="fq" type="search" placeholder="اكتب كلمة…" value="'+esc(state.q)+'"></div>'+
+        '<div class="fld"><label for="fco">الشركة</label><input id="fco" type="search" placeholder="اسم الشركة" value="'+esc(state.company)+'"></div>'+
+        '<div class="fld"><label for="fgov">المحافظة</label><select id="fgov">'+opts(g,state.gov,'كل المحافظات')+'</select></div>'+
+        '<div class="fld"><label for="fcat">المجال</label><select id="fcat">'+opts(c,state.cat,'كل المجالات')+'</select></div>'+
+        '<div class="fld"><label for="ftype">نوع الوظيفة</label><select id="ftype">'+opts(types,state.type,'الكل')+'</select></div>'+
+        '<div class="fld"><label for="fdays">تاريخ النشر</label><select id="fdays"><option value="">كل التواريخ</option><option value="1"'+(state.days==='1'?' selected':'')+'>آخر 24 ساعة</option><option value="7"'+(state.days==='7'?' selected':'')+'>آخر 7 أيام</option><option value="30"'+(state.days==='30'?' selected':'')+'>آخر 30 يوم</option></select></div>'+
+        '<button class="reset" id="freset">مسح كل الفلاتر</button>'+
+      '</aside>'+
+      '<div><div class="result-bar"><span class="count">'+f.length+' وظيفة'+(state.gov?' في '+esc(state.gov):'')+'</span>'+
+        '<select id="fsort"><option value="new"'+(state.sort==='new'?' selected':'')+'>الأحدث أولاً</option><option value="old"'+(state.sort==='old'?' selected':'')+'>الأقدم أولاً</option></select></div>'+
+        (f.length?'<div class="jobs-grid">'+f.map(card).join('')+'</div>':
+        '<div class="empty"><h3>مفيش نتايج مطابقة</h3><p>جرّب تشيل بعض الفلاتر أو تدوّر باسم تاني.</p><button class="btn" id="eReset" style="margin-top:8px">امسح الفلاتر</button></div>')+
+      '</div></div>';
+    function sync(){
+      state.q=$('fq').value;state.company=$('fco').value;state.gov=$('fgov').value;
+      state.cat=$('fcat').value;state.type=$('ftype').value;state.days=$('fdays').value;
       render();
     }
-    document.getElementById('qbtn').onclick = function () { state.q = (q.value || '').trim(); render(); };
-    q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { state.q = q.value.trim(); render(); } });
-    qs.addEventListener('keydown', function (e) { if (e.key === 'Enter') apply(); });
-    qs.addEventListener('change', apply);
-    document.getElementById('gov').onchange = function () { state.gov = this.value; render(); };
-    document.getElementById('cat').onchange = function () { state.cat = this.value; render(); };
-    document.getElementById('reset').onclick = function () { state = { q: '', gov: '', cat: '' }; render(); };
+    var t;
+    $('fq').addEventListener('input',function(){clearTimeout(t);t=setTimeout(sync,220);});
+    $('fco').addEventListener('input',function(){clearTimeout(t);t=setTimeout(sync,220);});
+    ['fgov','fcat','ftype','fdays'].forEach(function(id){$(id).onchange=sync;});
+    $('fsort').onchange=function(){state.sort=this.value;render();};
+    $('freset').onclick=function(){state={q:'',company:'',gov:'',cat:'',type:'',days:'',sort:'new'};render();};
+    if($('eReset'))$('eReset').onclick=function(){state={q:'',company:'',gov:'',cat:'',type:'',days:'',sort:'new'};render();};
   }
 
-  function detailView(id) {
-    var j = null;
-    for (var i = 0; i < jobs.length; i++) if (jobs[i].id === id) j = jobs[i];
-    if (!j) {
-      app.innerHTML = '<div class="wrap"><div class="detail"><h1>الوظيفة مش موجودة</h1><p class="small">يمكن الوظيفة اتشالت أو اللينك قديم.</p><a class="back-link" href="#/">رجوع لكل الوظايف</a></div></div>';
-      return;
-    }
-    document.title = j.title + ' — شغلنا';
-    app.innerHTML = '<div class="wrap"><div class="detail">' +
-      '<h1>' + esc(j.title) + '</h1>' +
-      '<div class="job-company">' + esc(j.company || '') + '</div>' +
-      '<div class="meta chips">' +
-        '<span class="chip gov">' + esc(j.governorate || 'مصر') + '</span>' +
-        (j.city ? '<span class="chip gov">' + esc(j.city) + '</span>' : '') +
-        (j.category ? '<span class="chip">' + esc(j.category) + '</span>' : '') +
-        (j.employment_type ? '<span class="chip">' + esc(j.employment_type) + '</span>' : '') +
-        (j.posted_at ? '<span class="chip">نُشرت ' + arDate(j.posted_at) + '</span>' : '') +
-      '</div>' +
-      '<a class="apply-btn" href="' + esc(j.source_url) + '" target="_blank" rel="noopener nofollow">قدّم على الوظيفة</a>' +
-      '<div class="desc">' + esc(j.description || 'التفاصيل الكاملة على صفحة الوظيفة الأصلية.') + '</div>' +
-      '<div class="note">الوظيفة دي متجمّعة من ' + esc(j.source || 'مصدر عام') + '. التقديم بيتم على الصفحة الأصلية، وإحنا مش بنستلم سيرة ذاتية.</div>' +
-      '<a class="back-link" href="#/">رجوع لكل الوظايف</a>' +
+  function detailView(id){
+    var j=null;for(var i=0;i<jobs.length;i++)if(String(jobs[i].id)===String(id))j=jobs[i];
+    if(!j){app.innerHTML='<div class="detail-wrap"><div class="detail"><h1>الوظيفة مش موجودة</h1><p class="small muted">يمكن الوظيفة اتشالت أو اللينك قديم.</p><a class="back-link" href="#/jobs">رجوع للوظايف</a></div></div>';return;}
+    pushViewed(j.id);
+    document.title=j.title+' — '+(j.company||'شغلنا');
+    var saved=isSaved(j.id);
+    app.innerHTML='<div class="detail-wrap"><div class="detail">'+
+      '<div class="job-head"><div class="co-logo" aria-hidden="true">'+esc(initials(j.company))+'</div><div>'+
+        '<h1>'+esc(j.title)+'</h1><p class="job-company">'+esc(j.company||'')+(j.city?' · '+esc(j.city):'')+'</p></div></div>'+
+      '<div class="meta chips">'+
+        '<span class="chip gov">'+esc(j.governorate||'مصر')+'</span>'+
+        (j.category?'<span class="chip">'+esc(j.category)+'</span>':'')+
+        (j.employment_type?'<span class="chip type">'+esc(j.employment_type)+'</span>':'')+
+        (j.posted_at?'<span class="chip">نُشرت '+esc(arDate(j.posted_at))+'</span>':'')+
+        (j.expires_at?'<span class="chip">آخر ميعاد '+esc(arDate(j.expires_at))+'</span>':'')+
+      '</div>'+
+      '<a class="apply-btn" href="'+esc(j.source_url)+'" target="_blank" rel="noopener nofollow">قدّم على الصفحة الأصلية ↗</a>'+
+      '<div class="detail-actions"><button class="icon-btn'+(saved?' on':'')+'" data-save="'+esc(j.id)+'">'+(saved?'محفوظة':'حفظ الوظيفة')+'</button>'+
+        '<button class="icon-btn" data-share="'+esc(j.id)+'">مشاركة</button>'+
+        '<button class="icon-btn" data-copy="'+esc(j.id)+'">نسخ الرابط</button></div>'+
+      '<div class="desc">'+esc(j.description||'التفاصيل الكاملة على صفحة الوظيفة الأصلية.')+'</div>'+
+      '<div class="note">المصدر: '+esc(j.source||'مصدر عام')+' · الوظيفة معروضة زي ما هي من المصدر، والتقديم بيتم على الصفحة الأصلية. لو الإعلان اتقفل، اللينك الأصلي هو المرجع.</div>'+
+      '<a class="back-link" href="#/jobs">← رجوع للوظايف</a>'+
     '</div></div>';
   }
 
-  function aboutView() {
-    document.title = 'عن شغلنا';
-    app.innerHTML = '<div class="wrap"><div class="detail">' +
-      '<h1>عن شغلنا</h1>' +
-      '<p>شغلنا بيجمع وظايف حقيقية من مصادر عامة — صفحات الشركات، LinkedIn، ومواقع التوظيف — وينشرها في مكان واحد بالعربي، مفلترة بالمحافظة والمجال.</p>' +
-      '<p>كل وظيفة هنا ليها لينك للتقديم على الصفحة الأصلية. إحنا مش بنستلم سير ذاتية ولا بناخد بيانات من المتقدمين، ومش بنطلب منك تسجل عشان تشوف الوظايف.</p>' +
-      '<p>لو لقيت وظيفة اتقفلت أو فيها معلومة غلط، ابعتلنا وهنشيلها.</p>' +
-      '<a class="back-link" href="#/">← كل الوظايف</a>' +
-    '</div></div>';
+  function savedView(){
+    var ids=savedIds(),list=ids.map(function(id){return jobs.filter(function(j){return String(j.id)===String(id);})[0];}).filter(Boolean);
+    document.title='الوظايف المحفوظة — شغلنا';
+    app.innerHTML='<div class="wrap" style="padding-top:26px"><div class="section-head"><div><h2>الوظايف المحفوظة</h2><p>محفوظة على الجهاز ده بس، من غير حساب</p></div></div>'+
+      (list.length?'<div class="jobs-grid">'+list.map(card).join('')+'</div>':'<div class="empty"><h3>مفيش وظايف محفوظة</h3><p>اضغط «حفظ» على أي وظيفة وهتلاقيها هنا.</p><a class="btn" href="#/jobs" style="margin-top:8px">تصفّح الوظايف</a></div>')+'</div>';
   }
 
-  function route() {
-    var h = (location.hash || '#/').replace(/^#/, '');
-    if (h.indexOf('/job/') === 0) return detailView(decodeURIComponent(h.slice(5)));
-    if (h === '/about') return aboutView();
-    return listView();
+  function aboutView(){
+    document.title='عن شغلنا';
+    app.innerHTML='<div class="detail-wrap"><div class="detail"><h1>عن شغلنا</h1>'+
+      '<p>شغلنا منصة وظايف مصرية بتجمع إعلانات حقيقية من مصادر عامة — صفحات الوظايف في مواقع الشركات، ومواقع التوظيف المعروفة — وبتنشرها في مكان واحد بالعربي، مفلترة بالمحافظة والمجال.</p>'+
+      '<p>كل وظيفة هنا ليها لينك للتقديم على الصفحة الأصلية. إحنا مش بنستلم سير ذاتية، ومش بناخد بيانات من المتقدمين، ومش بنطلب منك تسجّل عشان تشوف الوظايف.</p>'+
+      '<p>مفيش وظيفة مكتوبة بإيدينا: اللي مش موجود في مصدر حقيقي مش بيتنشر. ولو لقيت إعلان اتقفل أو فيه معلومة غلط، اللينك الأصلي هو المرجع.</p>'+
+      '<a class="back-link" href="#/">← الرئيسية</a></div></div>';
   }
 
-  function render() { route(); }
+  function privacyView(){
+    document.title='سياسة الخصوصية — شغلنا';
+    app.innerHTML='<div class="detail-wrap"><div class="detail"><h1>سياسة الخصوصية</h1>'+
+      '<p>شغلنا مش بيطلب منك حساب ولا بيانات شخصية عشان تستخدم الموقع. مفيش نماذج تسجيل ولا رفع سيرة ذاتية.</p>'+
+      '<p><strong>الوظايف المحفوظة</strong> بتتخزن على جهازك انت (LocalStorage) ومش بتتبعت لنا. لو مسحت بيانات المتصفح، بتمسح معاها.</p>'+
+      '<p><strong>التقديم</strong> بيتم على صفحة الشركة أو موقع التوظيف الأصلي، وسياسة الخصوصية بتاعتهم هي اللي بتنطبق على بياناتك.</p>'+
+      '<p><strong>قياس الزيارات</strong>: الموقع مستضاف على GitHub Pages، ومفيش عندنا تتبّع شخصي ولا إعلانات.</p>'+
+      '<a class="back-link" href="#/">← الرئيسية</a></div></div>';
+  }
 
-  document.getElementById('year').textContent = new Date().getFullYear();
+  function fillFooter(){
+    var g=counts('governorate'),c=counts('category');
+    if($('footer-govs'))$('footer-govs').innerHTML=sortedKeys(g).slice(0,10).map(function(k){return '<a href="#/gov/'+encodeURIComponent(k)+'">'+esc(k)+'</a>';}).join('');
+    if($('footer-cats'))$('footer-cats').innerHTML=sortedKeys(c).slice(0,8).map(function(k){return '<a href="#/cat/'+encodeURIComponent(k)+'">'+esc(k)+'</a>';}).join('');
+  }
 
-  (async function boot() {
-    try {
-      jobs = await loadJobs();
-    } catch (e) {
-      app.innerHTML = '<div class="wrap"><div class="empty">مش قادرين نجيب الوظايف دلوقتي. حدّث الصفحة وجرّب تاني.</div></div>';
+  function setNav(name){
+    document.querySelectorAll('.nav-link').forEach(function(a){a.classList.toggle('active',a.getAttribute('data-nav')===name);});
+  }
+
+  function route(){
+    var h=(location.hash||'#/').replace(/^#/,'');
+    document.title='شغلنا — وظايف مصر في مكان واحد';
+    if(h.indexOf('/job/')===0){setNav('');return detailView(decodeURIComponent(h.slice(5)));}
+    if(h.indexOf('/gov/')===0){state.gov=decodeURIComponent(h.slice(5));setNav('jobs');return jobsView();}
+    if(h.indexOf('/cat/')===0){state.cat=decodeURIComponent(h.slice(5));setNav('jobs');return jobsView();}
+    if(h==='/jobs'){setNav('jobs');return jobsView();}
+    if(h==='/saved'){setNav('saved');return savedView();}
+    if(h==='/about'){setNav('about');return aboutView();}
+    if(h==='/privacy'){setNav('');return privacyView();}
+    setNav('home');return homeView();
+  }
+
+  function render(){route();}
+  document.addEventListener('click',function(e){
+    var t=e.target.closest('[data-save],[data-share],[data-copy]');if(!t)return;
+    var id=t.getAttribute('data-save')||t.getAttribute('data-share')||t.getAttribute('data-copy');
+    var j=jobs.filter(function(x){return String(x.id)===String(id);})[0];
+    if(t.hasAttribute('data-save')){e.preventDefault();toggleSave(id);return;}
+    var link=location.origin+location.pathname+'#/job/'+id;
+    if(t.hasAttribute('data-copy')){e.preventDefault();navigator.clipboard&&navigator.clipboard.writeText(link);toast('اتنسخ اللينك');return;}
+    if(t.hasAttribute('data-share')){
+      e.preventDefault();
+      var data={title:(j&&j.title)||'وظيفة على شغلنا',text:(j?j.title+' — '+(j.company||''):'وظيفة على شغلنا'),url:link};
+      if(navigator.share){navigator.share(data).catch(function(){});}
+      else if(navigator.clipboard){navigator.clipboard.writeText(link);toast('اتنسخ اللينك للمشاركة');}
       return;
     }
+  });
+
+  var y=$('year');if(y)y.textContent=new Date().getFullYear();
+
+  (async function boot(){
+    try{jobs=await loadJobs();}
+    catch(e){app.innerHTML='<div class="wrap"><div class="empty"><h3>مش قادرين نجيب الوظايف دلوقتي</h3><p>حدّث الصفحة وجرّب تاني.</p></div></div>';return;}
+    fillFooter();
     route();
-    window.addEventListener('hashchange', function () { document.title = 'شغلنا — وظايف في كل محافظات مصر'; route(); window.scrollTo(0, 0); });
+    window.addEventListener('hashchange',function(){route();window.scrollTo({top:0,behavior:'instant'});});
   })();
 })();
