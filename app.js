@@ -45,7 +45,7 @@
   (function(){var s=document.createElement('style');s.textContent=toastCss;document.head.appendChild(s);})();
 
   async function loadJobs(){
-    var url=SB+'/rest/v1/jobs?select=id,title,title_ar,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url,description,description_ar&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000';
+    var url=SB+'/rest/v1/jobs?select=id,title,title_ar,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000';
     var r=await fetch(url,{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
     if(!r.ok)throw new Error('HTTP '+r.status);
     return r.json();
@@ -64,7 +64,7 @@
       if(state.type&&j.employment_type!==state.type)return false;
       if(state.days&&daysAgo(j.posted_at)>Number(state.days))return false;
       if(co&&String(j.company||'').toLowerCase().indexOf(co)===-1)return false;
-      if(q){var hay=[j.title,j.title_ar,j.company,j.city,j.category,j.description,j.description_ar].join(' ').toLowerCase();if(hay.indexOf(q)===-1)return false;}
+      if(q){var hay=[j.title,j.title_ar,j.company,j.city,j.category,j.employment_type,j.governorate].join(' ').toLowerCase();if(hay.indexOf(q)===-1)return false;}
       return true;
     });
     out.sort(function(a,b){
@@ -183,10 +183,18 @@
     if($('eReset'))$('eReset').onclick=function(){state={q:'',company:'',gov:'',cat:'',type:'',days:'',sort:'new'};render();};
   }
 
-  function detailView(id){
+  async function loadOne(id){
+    var u=SB+'/rest/v1/jobs?select=id,title,title_ar,description,description_ar&id=eq.'+encodeURIComponent(id)+'&limit=1';
+    var r=await fetch(u,{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
+    if(!r.ok)return null;
+    var a=await r.json();return a[0]||null;
+  }
+
+  async function detailView(id){
     var j=null;for(var i=0;i<jobs.length;i++)if(String(jobs[i].id)===String(id))j=jobs[i];
     if(!j){app.innerHTML='<div class="detail-wrap"><div class="detail"><h1>الوظيفة مش موجودة</h1><p class="small muted">يمكن الوظيفة اتشالت أو اللينك قديم.</p><a class="back-link" href="#/jobs">رجوع للوظايف</a></div></div>';return;}
     pushViewed(j.id);
+    if(!j.description){var extra=await loadOne(id);if(extra){j.description=extra.description;j.description_ar=extra.description_ar;j.title_ar=j.title_ar||extra.title_ar;}}
     document.title=tAr(j)+' — '+(j.company||'شغلنا');
     var saved=isSaved(j.id);
     app.innerHTML='<div class="detail-wrap"><div class="detail">'+
