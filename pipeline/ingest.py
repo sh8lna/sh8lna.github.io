@@ -2,7 +2,7 @@ import json, re, os, urllib.request, datetime
 from creds import cred
 DATA = os.environ.get('SH8LNA_DATA', '/tmp')
 
-SK = cred('SUPABASE_SERVICE_KEY','/tmp/sk.txt')
+SK = cred('SUPABASE_SERVICE_KEY')
 SB = os.environ.get('SUPABASE_URL','https://ulixfegclxrfyqznfxsg.supabase.co')
 
 GOV = {
@@ -40,7 +40,8 @@ GOV = {
 
 CATS = [
     ('مساحة', r'survey|مساح|\bgis\b|setting out|geodes|topograph'),
-    ('تقنية معلومات وهندسة برمجيات', r'engineer|developer|software|data|devops|cloud|it |information technology|programmer|qa |tester|sysadmin|network|security|architect|machine learning|ai '),
+    ('أمن وحراسة', r'أمناء أمن|أمن وحراسة|فرد أمن|حارس أمن|مشرف أمن|أمن|امن|حراسة|\bsecurity\b|\bguard\b|safety\s*(?:&|and)\s*security'),
+    ('تقنية معلومات وهندسة برمجيات', r'engineer|developer|software|data|devops|cloud|it |information technology|programmer|qa |tester|sysadmin|network|architect|machine learning|ai '),
     ('مبيعات', r'sales|account manager|business development|business developer|key account|telesales|retail'),
     ('تسويق وتصميم', r'marketing|brand|social media|seo|content|designer|graphic|media buyer|communications'),
     ('مالية ومحاسبة', r'account|financ|audit|tax|treasur|payroll|bookkeep|controller|credit'),
@@ -56,14 +57,17 @@ CATS = [
 ]
 
 NON_EG=('lebanon','beirut','saudi','riyadh','jeddah','uae','dubai','abu dhabi','qatar','doha','kuwait','jordan','amman','oman','muscat','bahrain','manama')
-def is_foreign(*vals):
-    s=' '.join(str(v or '').lower() for v in vals)
-    # any explicit Egypt signal wins (ADIB Egypt, "Dumyat, Egypt", etc.)
-    if 'egypt' in s or '\u0645\u0635\u0631' in s:
+def is_foreign(country=None, *location_values):
+    # Country and location only. Company names and source domains must never
+    # override the job's actual location.
+    if isinstance(country, dict):
+        country = country.get('name') or country.get('alternateName') or country.get('@id')
+    c = str(country or '').strip().lower()
+    if c:
+        return not ('egypt' in c or 'مصر' in c or c in ('eg', 'egy'))
+    s = ' '.join(str(v or '').lower() for v in location_values)
+    if 'egypt' in s or 'مصر' in s:
         return False
-    geo=' '.join(str(v or '').lower() for v in vals[:2])
-    if any(k in geo for k in NON_EG):
-        return True
     return any(k in s for k in NON_EG)
 
 def src_of(url):
@@ -108,7 +112,7 @@ seen = set()
 
 _amz_path = os.path.join(DATA, 'amazon.json')
 for j in (json.load(open(_amz_path)) if os.path.exists(_amz_path) else []):
-    g = gov_of(j.get('city'), j.get('locality'), j.get('query_gov'))
+    g = gov_of(j.get('city'), j.get('locality'))
     if not g:
         continue
     posted = None
@@ -153,12 +157,12 @@ for url, j in _enr.items():
     g = gov_of(j.get('locality'), j.get('search_location'), j.get('query_gov'))
     if not g:
         continue
-    if is_foreign(j.get('locality'), j.get('search_location'), j.get('company'), url):
+    if is_foreign(j.get('country'), j.get('locality'), j.get('region'), j.get('search_location')):
         print('skip non-egypt:', (j.get('title') or '')[:40]); continue
     seen.add(eid)
     rows.append({
         'external_id': eid, 'title': j['title'], 'company': j.get('company'),
-        'governorate': g, 'city': j.get('locality'), 'category': classify(j['title']),
+        'governorate': g, 'city': j.get('locality') or j.get('search_location'), 'category': classify(j['title']),
         'employment_type': emp_type(j.get('employmentType')), 'description': j.get('description'),
         'source': src_of(url), 'source_url': url, 'posted_at': j.get('datePosted'),
         'expires_at': j.get('validThrough'),

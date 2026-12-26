@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from creds import cred
 DATA = os.environ.get('SH8LNA_DATA', '/tmp')
 SB=os.environ.get('SUPABASE_URL','https://ulixfegclxrfyqznfxsg.supabase.co')
-SK=cred('SUPABASE_SERVICE_KEY','/tmp/sk.txt')
+SK=cred('SUPABASE_SERVICE_KEY')
 UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
 LIMIT=int(os.environ.get('LIMIT','60'))
 BUDGET=int(os.environ.get('BUDGET','90'))

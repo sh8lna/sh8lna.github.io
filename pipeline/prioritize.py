@@ -2,7 +2,7 @@ import json, os, re, subprocess
 from creds import cred
 DATA = os.environ.get('SH8LNA_DATA', '/tmp')
 
-# order un-enriched items so the least-covered governorates come first
+# Surveying is always first. Among other items, prioritize the least-covered governorates.
 counts = {}
 try:
     PAT = cred('SUPABASE_ACCESS_TOKEN','/tmp/pat.txt')
@@ -14,16 +14,18 @@ try:
         headers={'Authorization': 'Bearer ' + PAT, 'Content-Type': 'application/json'})
     for row in json.loads(urllib.request.urlopen(r, timeout=30).read().decode()):
         counts[row['governorate']] = row['n']
-except Exception as e:
-    print('counts fail', e)
+except (Exception, SystemExit) as e:
+    print('priority counts unavailable; using survey-first collected order:', type(e).__name__)
 
 items = {}
 for f in (os.path.join(DATA, 'li_items.json'), os.path.join(DATA, 'li_all.json')):
+    if not os.path.exists(f):
+        continue
     try:
         for i in json.load(open(f)):
             items[i['url']] = i
     except Exception as e:
-        print('load fail', f, e)
+        print('could not load LinkedIn candidate file', os.path.basename(f), type(e).__name__)
 enr = json.load(open(os.path.join(DATA, 'enriched.json'))) if os.path.exists(os.path.join(DATA, 'enriched.json')) else {}
 
 GOV_AR = {
@@ -36,15 +38,19 @@ GOV_AR = {
     'north sinai': 'شمال سيناء', 'south sinai': 'جنوب سيناء', 'new valley': 'الوادي الجديد', 'matrouh': 'مطروح',
 }
 
+def is_surveying(it):
+    title = (it.get('title') or '').lower()
+    return bool(re.search(r'survey|مساح|مساحة|\bgis\b|topograph|geodes', title))
+
 def score(it):
     g = (it.get('query_gov') or '').lower()
     ar = GOV_AR.get(g, g)
     return counts.get(ar, 0)
 
 todo = [(u, it) for u, it in items.items() if u not in enr]
-todo.sort(key=lambda kv: (score(kv[1]), kv[0]))
+todo.sort(key=lambda kv: (0 if is_surveying(kv[1]) else 1, score(kv[1]), kv[0]))
 print('todo', len(todo), 'counts', counts)
-print('next targets:', [(t[1].get('query_gov'), t[1].get('title', '')[:30]) for t in todo[:5]])
+print('priority order: surveying first, then least-covered governorates')
 
 # rewrite enrich2's todo ordering by writing a prioritized queue file
 json.dump([u for u, it in todo], open(os.path.join(DATA, 'queue.json'), 'w'))

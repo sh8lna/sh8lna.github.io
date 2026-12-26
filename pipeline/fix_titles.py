@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from creds import cred
 DATA = os.environ.get('SH8LNA_DATA', '/tmp')
 SB=os.environ.get('SUPABASE_URL','https://ulixfegclxrfyqznfxsg.supabase.co')
-SK=cred('SUPABASE_SERVICE_KEY','/tmp/sk.txt')
+SK=cred('SUPABASE_SERVICE_KEY')
 UA='Mozilla/5.0'
 NOISE=[r'\bis hiring\b.*$',r'\bhiring\b\s*[:\-–]?\s*',r'\bwe are hiring\b',r'\bvacancy\b',r'\bjob opportunity\b',
        r'\bwanted\b',r'\burgent(ly)?\b',r'\bneeded\b',r'\brequired\b',r'^\s*(new|urgent)\s+',r'\bm/f/d\b',r'\bH/\s*F\b',

@@ -1,17 +1,20 @@
-import re, json, urllib.request, time, os, html
-from concurrent.futures import ThreadPoolExecutor
+#!/usr/bin/env python3
+import re, json, urllib.request, urllib.error, time, os, html
 from creds import cred
 DATA = os.environ.get('SH8LNA_DATA', '/tmp')
 
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
 items = {}
 for f in (os.path.join(DATA, 'li_items.json'), os.path.join(DATA, 'li_all.json')):
+    if not os.path.exists(f):
+        continue
     try:
         for i in json.load(open(f)):
             items[i['url']] = i
     except Exception as e:
-        print('load fail', f, e)
-enr = json.load(open(os.path.join(DATA, 'enriched.json'))) if os.path.exists(os.path.join(DATA, 'enriched.json')) else {}
+        print('could not load LinkedIn candidate file', os.path.basename(f), type(e).__name__)
+enr_path = os.path.join(DATA, 'enriched.json')
+enr = json.load(open(enr_path)) if os.path.exists(enr_path) else {}
 order = sorted(items.items(), key=lambda kv: 0 if (kv[1].get('query_gov') or '').lower() not in ('cairo', '') else 1)
 try:
     qorder = json.load(open(os.path.join(DATA, 'queue.json')))
@@ -19,67 +22,89 @@ try:
     order = sorted(order, key=lambda kv: idx.get(kv[0], 10**9))
 except Exception:
     pass
-todo = [(u, it) for u, it in order if u not in enr][:10]
+MAX_DETAILS = min(6, max(0, int(os.environ.get('LINKEDIN_DETAIL_LIMIT', '6'))))
+todo = [(u, it) for u, it in order if u not in enr][:MAX_DETAILS]
 print('items', len(items), 'done', len(enr), 'todo', len(todo), flush=True)
 
 start = time.time()
-BUDGET = 100
-lock = []
+BUDGET = 150
+DELAY_SECONDS = 15
+
 
 def fetch(pair):
     url, it = pair
     if time.time() - start > BUDGET:
         return None
     try:
-        r = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9'})
-        h = urllib.request.urlopen(r, timeout=20).read().decode('utf-8', 'ignore')
-        d = None
-        for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', h, re.S):
-            try:
-                x = json.loads(b)
-            except Exception:
-                continue
-            if x.get('@type') == 'JobPosting':
-                d = x
-                break
-        if not d:
-            return None
-        loc = ((d.get('jobLocation') or {}).get('address') or {})
-        desc = html.unescape(html.unescape(d.get('description') or ''))
-        desc = re.sub(r'<br\s*/?>', '\n', desc)
-        desc = re.sub(r'</(p|li|ul|ol|h\d)>', '\n', desc)
-        desc = re.sub(r'<[^>]+>', '', desc)
-        desc = re.sub(r'\n{3,}', '\n\n', html.unescape(desc)).strip()
-        ident = d.get('identifier')
-        return url, {
-            'url': url,
-            'title': d.get('title') or it['title'],
-            'company': (d.get('hiringOrganization') or {}).get('name') or it.get('company'),
-            'locality': loc.get('addressLocality'),
-            'region': loc.get('addressRegion'),
-            'datePosted': (d.get('datePosted') or '')[:10] or None,
-            'validThrough': (d.get('validThrough') or '')[:10] or None,
-            'employmentType': d.get('employmentType') or None,
-            'description': desc[:6000],
-            'identifier': ident.get('value') if isinstance(ident, dict) else None,
-            'industry': d.get('industry'),
-            'query_gov': it.get('query_gov'),
-            'search_location': it.get('location'),
-        }
-    except Exception:
+        req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9'})
+        with urllib.request.urlopen(req, timeout=20) as response:
+            page = response.read().decode('utf-8', 'ignore')
+    except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            return 'RATE_LIMITED'
+        print('LinkedIn detail HTTP', exc.code, 'for one result')
+        return None
+    except Exception as exc:
+        print('LinkedIn detail request failed:', type(exc).__name__)
         return None
 
-got = 0
-with ThreadPoolExecutor(max_workers=1) as ex:
-    for res in ex.map(fetch, todo):
-        if res:
-            enr[res[0]] = res[1]
-            got += 1
-            if len(enr) % 25 == 0:
-                json.dump(enr, open(os.path.join(DATA, 'enriched.json'), 'w'), ensure_ascii=False)
-        if time.time() - start > BUDGET:
+    posting = None
+    for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S):
+        try:
+            value = json.loads(block)
+        except Exception:
+            continue
+        if isinstance(value, dict) and value.get('@type') == 'JobPosting':
+            posting = value
             break
-        time.sleep(15)
+    if not posting:
+        return None
 
-json.dump(enr, open(os.path.join(DATA, 'enriched.json'), 'w'), ensure_ascii=False)
+    address = ((posting.get('jobLocation') or {}).get('address') or {})
+    country = address.get('addressCountry')
+    if isinstance(country, dict):
+        country = country.get('name') or country.get('alternateName') or country.get('@id')
+    desc = html.unescape(html.unescape(posting.get('description') or ''))
+    desc = re.sub(r'<br\s*/?>', '\n', desc)
+    desc = re.sub(r'</(p|li|ul|ol|h\d)>', '\n', desc)
+    desc = re.sub(r'<[^>]+>', '', desc)
+    desc = re.sub(r'\n{3,}', '\n\n', html.unescape(desc)).strip()
+    ident = posting.get('identifier')
+    return url, {
+        'url': url,
+        'title': posting.get('title') or it.get('title'),
+        'company': (posting.get('hiringOrganization') or {}).get('name') or it.get('company'),
+        'locality': address.get('addressLocality'),
+        'region': address.get('addressRegion'),
+        'country': country,
+        'datePosted': (posting.get('datePosted') or '')[:10] or None,
+        'validThrough': (posting.get('validThrough') or '')[:10] or None,
+        'employmentType': posting.get('employmentType') or None,
+        'description': desc[:6000],
+        'identifier': ident.get('value') if isinstance(ident, dict) else None,
+        'industry': posting.get('industry'),
+        'query_gov': it.get('query_gov'),
+        # This location is copied from the job card, never from the query parameter.
+        'search_location': it.get('location'),
+    }
+
+
+got = 0
+for index, pair in enumerate(todo):
+    result = fetch(pair)
+    if result == 'RATE_LIMITED':
+        print('LinkedIn HTTP 429; stopping details for this pass and preserving the remaining queue')
+        break
+    if result:
+        enr[result[0]] = result[1]
+        got += 1
+        if len(enr) % 25 == 0:
+            json.dump(enr, open(enr_path, 'w'), ensure_ascii=False)
+    if time.time() - start > BUDGET:
+        print('LinkedIn detail time budget reached; remaining results stay queued')
+        break
+    if index + 1 < len(todo):
+        time.sleep(DELAY_SECONDS)
+
+json.dump(enr, open(enr_path, 'w'), ensure_ascii=False)
 print('enriched total', len(enr), 'added', got)

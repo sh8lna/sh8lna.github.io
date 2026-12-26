@@ -1,5 +1,4 @@
-import re,json,html,urllib.request
-from creds import cred
+import re,json,html,urllib.request,os
 DATA = os.environ.get('SH8LNA_DATA', '/tmp')
 UA={'User-Agent':'Mozilla/5.0'}
 req=urllib.request.Request('https://www.hassanallam.com/careers',headers=UA)
