@@ -45,10 +45,14 @@
   (function(){var s=document.createElement('style');s.textContent=toastCss;document.head.appendChild(s);})();
 
   async function loadJobs(){
+    try{
+      var r=await fetch('data/jobs.json?v='+Date.now());
+      if(r.ok){var d=await r.json();if(d&&d.jobs&&d.jobs.length)return d.jobs;}
+    }catch(e){}
     var url=SB+'/rest/v1/jobs?select=id,title,title_ar,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000';
-    var r=await fetch(url,{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    return r.json();
+    var r2=await fetch(url,{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
+    if(!r2.ok)throw new Error('HTTP '+r2.status);
+    return r2.json();
   }
 
   function tAr(j){return dec(j.title_ar||j.title||'');}
