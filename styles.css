@@ -151,7 +151,6 @@ img{max-width:100%}
 
 /* search button alignment */
 .search-panel .btn{align-self:end;height:46px;padding:0 26px;white-space:nowrap}
-@media (max-width:1000px){.search-panel .btn{height:46px;width:100
 /* search button alignment */
 .search-panel .btn{align-self:end;height:46px;padding:0 26px;white-space:nowrap}
 @media (max-width:1000px){.search-panel .btn{height:46px;width:100%;grid-column:1/-1}}
