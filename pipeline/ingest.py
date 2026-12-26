@@ -1,5 +1,6 @@
 import json, re, os, urllib.request, datetime
 from creds import cred
+from location_guard import description_block_reason
 DATA = os.environ.get('SH8LNA_DATA', '/tmp')
 
 SK = cred('SUPABASE_SERVICE_KEY')
@@ -167,6 +168,19 @@ for url, j in _enr.items():
         'source': src_of(url), 'source_url': url, 'posted_at': j.get('datePosted'),
         'expires_at': j.get('validThrough'),
     })
+
+# Description-level location guard: search-card location labels cannot override
+# an explicit foreign country or relocation requirement in the fetched listing.
+kept = []
+blocked_by_description = 0
+for r in rows:
+    if description_block_reason(r.get('description')):
+        blocked_by_description += 1
+    else:
+        kept.append(r)
+rows = kept
+if blocked_by_description:
+    print('skip description-level foreign-location rows:', blocked_by_description)
 
 # drop obviously non-jobs / duplicates by (title, company)
 ded = {}

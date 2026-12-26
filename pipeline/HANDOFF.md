@@ -51,7 +51,7 @@ The fine-grained GitHub PAT `Shoghlna site deploy Dec 2026` was issued on Decemb
 
 ## Data-quality rules (do not break these)
 
-1. **Egypt only.** `is_foreign()` uses only job country/location fields, never company names or source domains. If a source gives no Egyptian city/governorate, the row is skipped rather than guessed.
+1. **Egypt only.** `is_foreign()` checks job country/location fields, never company names or source domains. `description_block_reason()` also rejects fetched descriptions that name a non-Egypt country or location, state a relocation requirement, or require work authorization outside Egypt; the description wins over a conflicting search-page location label. If a source gives no Egyptian city/governorate, the row is skipped rather than guessed.
 2. **Two titles, both visible.** Every listing needs `title` (original) and `title_ar` (Arabic). The card and the job page show Arabic first with English directly beneath; the original English text stays on the page under "النص الأصلي".
 3. **Arabic titles must read like real job titles**, not literal machine output ("Head Teller" → «أمين صندوق رئيسي», not «رئيس الصراف»). Fix with `fix_titles.py` or a direct `title_ar` update.
 4. **Never invent a listing, a company, or a governorate.** If a source gives no city, the row is skipped — no guessing.
@@ -68,5 +68,5 @@ The fine-grained GitHub PAT `Shoghlna site deploy Dec 2026` was issued on Decemb
 
 ## Current state (2026-12-26)
 
-521 live jobs, 27 governorates, 16 categories, 568 URLs in `sitemap.xml`. Surveying («مساحة») = 20; Security & Guarding («أمن وحراسة») = 1. The Fair Lawn, New Jersey crossing-guard row is inactive and retained in Supabase; the audit note is in `pipeline/exclusion_log.jsonl`.
+521 live jobs, 27 governorates, 16 categories, 568 URLs in `sitemap.xml`. Surveying («مساحة») = 20; Security & Guarding («أمن وحراسة») = 1. The Fair Lawn, New Jersey crossing-guard row and the UAE-based Zutari surveyor row are inactive and retained in Supabase; both audit notes are in `pipeline/exclusion_log.jsonl`.
 Analytics: GA4 property `sh8lna.github.io`, measurement ID `G-1N76YVYY2V`, tag on every page except `/admin/`.
