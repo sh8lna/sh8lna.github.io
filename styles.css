@@ -1,0 +1,102 @@
+:root{
+  --ink:#10241f;
+  --ink-soft:#4b5f5a;
+  --teal:#0f766e;
+  --teal-dark:#0b5d57;
+  --teal-soft:#e6f4f1;
+  --sand:#fbf7f1;
+  --line:#e3ded4;
+  --white:#fff;
+  --radius:18px;
+  --shadow:0 10px 30px rgba(16,36,31,.07);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:"Noto Kufi Arabic","Segoe UI",Tahoma,Arial,sans-serif;
+  background:var(--sand);color:var(--ink);line-height:1.7;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{width:100%;max-width:1080px;margin:0 auto;padding:0 18px}
+a{color:var(--teal-dark);text-decoration:none}
+h1,h2,h3{line-height:1.35;margin:0}
+
+/* ---------- header ---------- */
+.site-header{position:sticky;top:0;z-index:20;background:rgba(251,247,241,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.header-inner{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:66px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink)}
+.logo-mark{position:relative;width:42px;height:42px;border-radius:13px;background:linear-gradient(150deg,var(--teal),#12968c);display:grid;place-items:center;box-shadow:0 6px 16px rgba(15,118,110,.28);overflow:hidden}
+.logo-mark.small{width:30px;height:30px;border-radius:10px}
+.logo-bag{position:absolute;inset-inline-start:0;bottom:-14px;width:100%;height:26px;background:rgba(255,255,255,.18);border-radius:50% 50% 0 0}
+.logo-letter{position:relative;color:#fff;font-weight:700;font-size:20px;line-height:1;transform:translateY(-1px)}
+.logo-mark.small .logo-letter{font-size:14px}
+.brand-text{display:flex;flex-direction:column;line-height:1.15}
+.brand-name{font-weight:700;font-size:19px;letter-spacing:.2px}
+.brand-tag{font-size:11px;color:var(--ink-soft)}
+.header-nav{display:flex;gap:16px}
+.nav-link{color:var(--ink-soft);font-size:14px}
+.nav-link:hover{color:var(--teal-dark)}
+
+/* ---------- cover ---------- */
+.cover{background:linear-gradient(160deg,#0f766e 0%,#0b5d57 55%,#0a4d49 100%);color:#fff;padding:34px 0 26px;position:relative;overflow:hidden}
+.cover:after{content:"";position:absolute;inset-inline-start:-60px;top:-70px;width:230px;height:230px;border-radius:50%;background:rgba(255,255,255,.07)}
+.cover:before{content:"";position:absolute;inset-inline-end:-40px;bottom:-90px;width:200px;height:200px;border-radius:50%;background:rgba(255,255,255,.05)}
+.cover .wrap{position:relative;z-index:1}
+.cover h1{font-size:26px;margin-bottom:8px}
+.cover p{margin:0 0 18px;color:#d7ece8;font-size:14px}
+.search-box{display:flex;gap:8px;background:#fff;border-radius:16px;padding:8px;box-shadow:var(--shadow)}
+.search-box input{flex:1;border:0;outline:none;font:inherit;padding:10px 12px;background:transparent;color:var(--ink)}
+.search-box button{border:0;border-radius:12px;background:var(--teal);color:#fff;font:inherit;font-weight:600;padding:10px 18px;cursor:pointer}
+.search-box button:hover{background:var(--teal-dark)}
+.cover-stats{display:flex;gap:18px;margin-top:14px;font-size:12.5px;color:#cfe7e3;flex-wrap:wrap}
+
+/* ---------- filters ---------- */
+.filters{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin:-18px 0 18px;box-shadow:var(--shadow);position:relative;z-index:2}
+.filters-row{display:grid;grid-template-columns:1fr;gap:10px}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:12px;color:var(--ink-soft)}
+.field select,.field input{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);outline:none}
+.field select:focus,.field input:focus{border-color:var(--teal)}
+.reset{border:0;background:none;color:var(--teal-dark);font:inherit;font-size:13px;cursor:pointer;padding:6px 2px;align-self:flex-start}
+.result-line{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 2px 10px;font-size:13px;color:var(--ink-soft)}
+
+/* ---------- job cards ---------- */
+.jobs{display:grid;grid-template-columns:1fr;gap:12px;padding-bottom:28px}
+.job-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:8px;transition:box-shadow .15s,transform .15s}
+.job-card:hover{box-shadow:var(--shadow);transform:translateY(-1px)}
+.job-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.job-title{font-size:16.5px;font-weight:700;margin:0}
+.job-company{font-size:13.5px;color:var(--ink-soft)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:11.5px;padding:3px 9px;border-radius:999px;background:var(--teal-soft);color:var(--teal-dark);white-space:nowrap}
+.chip.gov{background:#f1efe9;color:#5c5346}
+.job-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:2px;font-size:12px;color:var(--ink-soft)}
+.job-link{font-weight:600;font-size:13.5px;color:var(--teal-dark)}
+.empty{background:#fff;border:1px dashed var(--line);border-radius:var(--radius);padding:26px;text-align:center;color:var(--ink-soft)}
+
+/* ---------- detail ---------- */
+.detail{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin:18px 0 30px;box-shadow:var(--shadow)}
+.detail h1{font-size:22px;margin-bottom:6px}
+.detail .meta{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px}
+.apply-btn{display:inline-block;background:var(--teal);color:#fff;font-weight:700;padding:13px 22px;border-radius:14px;margin:6px 0 18px}
+.apply-btn:hover{background:var(--teal-dark)}
+.detail .desc{white-space:pre-wrap;font-size:14.5px;color:#22332e}
+.back-link{display:inline-block;margin:16px 0 0;font-size:13.5px}
+.note{background:var(--teal-soft);border-radius:14px;padding:12px 14px;font-size:12.5px;color:var(--teal-dark);margin-top:18px}
+
+/* ---------- footer ---------- */
+.site-footer{border-top:1px solid var(--line);background:#fff;padding:22px 0 30px;margin-top:10px}
+.footer-brand{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.small{font-size:12.5px;color:var(--ink-soft);margin:6px 0}
+.muted{color:#93a09c}
+.loading{padding:40px 0;text-align:center;color:var(--ink-soft)}
+
+@media(min-width:720px){
+  .cover{padding:52px 0 34px}
+  .cover h1{font-size:34px}
+  .cover p{font-size:15.5px}
+  .filters-row{grid-template-columns:1.2fr 1fr 1fr auto;align-items:end}
+  .jobs{grid-template-columns:1fr 1fr;gap:14px}
+  .detail{padding:28px}
+  .detail h1{font-size:27px}
+}
