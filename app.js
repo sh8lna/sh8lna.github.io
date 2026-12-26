@@ -84,6 +84,7 @@
     return '<article class="job-card fade-up">'+
       '<div class="job-head"><div class="co-logo" aria-hidden="true">'+esc(initials(j.company))+'</div>'+
         '<div><h3 class="job-title"><a href="#/job/'+esc(j.id)+'">'+esc(tAr(j))+'</a></h3>'+
+        ((j.title&&j.title_ar&&j.title!==j.title_ar)?'<p class="job-title-en" dir="ltr">'+esc(j.title)+'</p>':'')+
         '<p class="job-company">'+esc(j.company||'شركة')+(j.city?' · '+esc(j.city):'')+'</p></div></div>'+
       '<div class="chips">'+(fresh?'<span class="badge-new">جديد</span>':'')+
         '<span class="chip gov">'+esc(j.governorate||'مصر')+'</span>'+
@@ -203,7 +204,7 @@
     var saved=isSaved(j.id);
     app.innerHTML='<div class="detail-wrap"><div class="detail">'+
       '<div class="job-head"><div class="co-logo" aria-hidden="true">'+esc(initials(j.company))+'</div><div>'+
-        '<h1>'+esc(j.title)+'</h1><p class="job-company">'+esc(j.company||'')+(j.city?' · '+esc(j.city):'')+'</p></div></div>'+
+        '<h1>'+esc(tAr(j))+'</h1>'+((j.title&&j.title_ar&&j.title!==j.title_ar)?'<p class="job-title-en" dir="ltr">'+esc(j.title)+'</p>':'')+'<p class="job-company">'+esc(j.company||'')+(j.city?' · '+esc(j.city):'')+'</p></div></div>'+
       '<div class="meta chips">'+
         '<span class="chip gov">'+esc(j.governorate||'مصر')+'</span>'+
         (j.category?'<span class="chip">'+esc(j.category)+'</span>':'')+

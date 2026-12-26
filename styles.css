@@ -159,3 +159,6 @@ img{max-width:100%}
 details.orig{margin-top:18px;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 details.orig summary{cursor:pointer;font-weight:700;color:var(--navy);font-size:14px}
 details.orig .desc{margin-top:10px;font-size:14px;color:#334155}
+/* dual-language titles */
+.job-title-en{font-size:12.5px;color:var(--ink-soft);margin:2px 0 0;font-weight:600;letter-spacing:.1px}
+.detail .job-title-en{font-size:15px;margin:2px 0 4px}
