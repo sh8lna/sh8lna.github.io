@@ -167,3 +167,7 @@ details.orig .desc{margin-top:10px;font-size:14px;color:#334155}
 .hero .hero-cats a.hero-cat{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);color:#ffffff;border-radius:999px;padding:7px 14px;font-size:13px;font-weight:700;line-height:1.4;text-decoration:none}
 .hero .hero-cats a.hero-cat:hover{background:rgba(255,255,255,.26);color:#fff;text-decoration:none}
 .hero .hero-cats a.hero-cat b{color:#cfe0ff;font-weight:800;margin-inline-start:5px}
+/* compact category tiles */
+.tiles{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px}
+.tile{padding:11px 13px;font-size:13px;border-radius:12px}
+.tile .count{font-size:11px;padding:1px 8px}
