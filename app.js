@@ -110,7 +110,7 @@
         '<div class="fld"><label for="scat">المجال</label><select id="scat"><option value="">كل المجالات</option>'+sortedKeys(c).map(function(k){return '<option'+(state.cat===k?' selected':'')+'>'+esc(k)+'</option>';}).join('')+'</select></div>'+
         '<button class="btn" id="sgo">ابحث</button>'+
       '</div>'+
-      '<div class="hero-cats">'+sortedKeys(c).map(function(k){return '<a class="hero-cat" href="#/cat/'+encodeURIComponent(k)+'">'+esc(k)+' <b>'+c[k]+'</b></a>';}).join('')+'</div>'+
+      '<div class="hero-cats"><span class="label">التخصصات:</span>'+sortedKeys(c).map(function(k){return '<a class="hero-cat" href="#/cat/'+encodeURIComponent(k)+'">'+esc(k)+' <b>'+c[k]+'</b></a>';}).join('')+'</div>'+
       '<div class="hero-stats"><span><b>'+jobs.length+'</b> وظيفة متاحة</span><span><b>'+Object.keys(g).length+'</b> محافظة</span><span><b>'+Object.keys(c).length+'</b> مجال</span></div>'+
     '</div></section>';
   }
