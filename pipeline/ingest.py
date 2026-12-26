@@ -1,0 +1,206 @@
+import json, re, os, urllib.request, datetime
+from creds import cred
+DATA = os.environ.get('SH8LNA_DATA', '/tmp')
+
+SK = cred('SUPABASE_SERVICE_KEY','/tmp/sk.txt')
+SB = os.environ.get('SUPABASE_URL','https://ulixfegclxrfyqznfxsg.supabase.co')
+
+GOV = {
+    'cairo': 'القاهرة', 'القاهرة': 'القاهرة', 'new cairo': 'القاهرة', 'nasr city': 'القاهرة',
+    'maadi': 'القاهرة', 'heliopolis': 'القاهرة', 'downtown': 'القاهرة', 'zamalek': 'القاهرة',
+    'giza': 'الجيزة', 'الجيزة': 'الجيزة', '6th of october': 'الجيزة', 'sheikh zayed': 'الجيزة',
+    'october': 'الجيزة', 'haram': 'الجيزة', 'dokki': 'الجيزة', 'mohandessin': 'الجيزة',
+    'alexandria': 'الإسكندرية', 'الإسكندرية': 'الإسكندرية', 'اسكندرية': 'الإسكندرية',
+    'qalyubia': 'القليوبية', 'banha': 'القليوبية', 'benha': 'القليوبية', 'shubra': 'القليوبية', 'qalyub': 'القليوبية',
+    'sharqia': 'الشرقية', 'sharkia': 'الشرقية', 'zagazig': 'الشرقية', '10th of ramadan': 'الشرقية', 'tenth of ramadan': 'الشرقية', 'bilbeis': 'الشرقية',
+    'dakahlia': 'الدقهلية', 'mansoura': 'الدقهلية', 'el mansoura': 'الدقهلية', 'mit ghamr': 'الدقهلية',
+    'gharbia': 'الغربية', 'tanta': 'الغربية', 'mahalla': 'الغربية', 'el mahalla': 'الغربية',
+    'monufia': 'المنوفية', 'menoufia': 'المنوفية', 'shebin': 'المنوفية', 'shibin': 'المنوفية',
+    'beheira': 'البحيرة', 'behera': 'البحيرة', 'damanhour': 'البحيرة', 'kafr el dawwar': 'البحيرة',
+    'kafr el sheikh': 'كفر الشيخ', 'kafr elsheikh': 'كفر الشيخ',
+    'damietta': 'دمياط', 'dumyat': 'دمياط',
+    'port said': 'بورسعيد', 'portsaid': 'بورسعيد',
+    'ismailia': 'الإسماعيلية', 'ismailiya': 'الإسماعيلية',
+    'suez': 'السويس', 'السويس': 'السويس',
+    'north sinai': 'شمال سيناء', 'arish': 'شمال سيناء',
+    'south sinai': 'جنوب سيناء', 'sharm el sheikh': 'جنوب سيناء', 'sharm': 'جنوب سيناء', 'dahab': 'جنوب سيناء', 'nuweiba': 'جنوب سيناء',
+    'beni suef': 'بني سويف', 'benisuef': 'بني سويف',
+    'fayoum': 'الفيوم', 'faiyum': 'الفيوم', 'fayyum': 'الفيوم',
+    'minya': 'المنيا', 'el minya': 'المنيا', 'menia': 'المنيا',
+    'asyut': 'أسيوط', 'assiut': 'أسيوط', 'assuit': 'أسيوط',
+    'sohag': 'سوهاج', 'suhag': 'سوهاج',
+    'qena': 'قنا', 'qina': 'قنا',
+    'luxor': 'الأقصر', 'الأقصر': 'الأقصر',
+    'aswan': 'أسوان', 'أسوان': 'أسوان',
+    'red sea': 'البحر الأحمر', 'hurghada': 'البحر الأحمر', 'el gouna': 'البحر الأحمر', 'safaga': 'البحر الأحمر', 'marsa alam': 'البحر الأحمر',
+    'new valley': 'الوادي الجديد', 'kharga': 'الوادي الجديد',
+    'matrouh': 'مطروح', 'matruh': 'مطروح', 'marsa matruh': 'مطروح', 'marsa matrouh': 'مطروح', 'مطروح': 'مطروح', 'siwa': 'مطروح',
+    'virtual location - egypt': None, 'egypt': None,
+}
+
+CATS = [
+    ('مساحة', r'survey|مساح|\bgis\b|setting out|geodes|topograph'),
+    ('تقنية معلومات وهندسة برمجيات', r'engineer|developer|software|data|devops|cloud|it |information technology|programmer|qa |tester|sysadmin|network|security|architect|machine learning|ai '),
+    ('مبيعات', r'sales|account manager|business development|business developer|key account|telesales|retail'),
+    ('تسويق وتصميم', r'marketing|brand|social media|seo|content|designer|graphic|media buyer|communications'),
+    ('مالية ومحاسبة', r'account|financ|audit|tax|treasur|payroll|bookkeep|controller|credit'),
+    ('موارد بشرية وتوظيف', r'human resources|hr |recruit|talent|people|personnel'),
+    ('خدمة عملاء ودعم', r'customer|support|call center|service associate|care associate|helpdesk|reception'),
+    ('هندسة وصناعة', r'mechanical|electrical|civil|site engineer|production|maintenance|quality|manufactur|industrial|chemist|hse|safety'),
+    ('صحة', r'nurse|doctor|pharmac|medical|clinic|health|dental|physiotherap'),
+    ('تعليم وتدريب', r'teacher|tutor|instructor|education|trainer|academic'),
+    ('لوجستيات ومخازن', r'logistic|warehouse|supply chain|procurement|purchas|driver|shipping|operations'),
+    ('ضيافة وسياحة', r'hotel|restaurant|chef|barista|waiter|housekeep|tourism|travel|front office'),
+    ('إدارة ومكتبية', r'admin|secretary|office|coordinator|assistant|manager|director|supervisor|specialist'),
+    ('قانونية', r'legal|lawyer|counsel|compliance'),
+]
+
+NON_EG=('lebanon','beirut','saudi','riyadh','jeddah','uae','dubai','abu dhabi','qatar','doha','kuwait','jordan','amman','oman','muscat','bahrain','manama')
+def is_foreign(*vals):
+    s=' '.join(str(v or '').lower() for v in vals)
+    # any explicit Egypt signal wins (ADIB Egypt, "Dumyat, Egypt", etc.)
+    if 'egypt' in s or '\u0645\u0635\u0631' in s:
+        return False
+    geo=' '.join(str(v or '').lower() for v in vals[:2])
+    if any(k in geo for k in NON_EG):
+        return True
+    return any(k in s for k in NON_EG)
+
+def src_of(url):
+    u=(url or '').lower()
+    for k,v in (('linkedin.com','linkedin.com'),('amazon.jobs','amazon.jobs'),('jll.','jll.com'),('myworkdayjobs','workday'),
+                ('fugro','fugro.com'),('atkinsrealis','atkinsrealis.com'),('drjobpro','drjobpro.com'),('seras.app','seras.app'),
+                ('workable','workable.com'),('ecgsa.com','ecgsa.com'),('jobiglo','jobiglo.com'),
+                ('sse.com.eg','sse.com.eg'),('masar.eg','masar.eg'),('naqrajobs','naqrajobs.com'),('wuzzuf','wuzzuf.net')):
+        if k in u: return v
+    return (url or '').split('/')[2] if url and '//' in url else 'public-source'
+
+def classify(title):
+    t = (title or '').lower()
+    for name, pat in CATS:
+        if re.search(pat, t):
+            return name
+    return 'وظائف أخرى'
+
+def gov_of(*vals):
+    for v in vals:
+        if not v:
+            continue
+        s = str(v).lower()
+        for k, g in GOV.items():
+            if k in s:
+                return g
+    return None
+
+def emp_type(v):
+    if not v:
+        return None
+    v = v if isinstance(v, str) else ','.join(v)
+    m = {'FULL_TIME': 'دوام كامل', 'PART_TIME': 'دوام جزئي', 'CONTRACTOR': 'تعاقد', 'TEMPORARY': 'مؤقت', 'INTERN': 'تدريب', 'full-time': 'دوام كامل', 'part-time': 'دوام جزئي', 'contract': 'تعاقد', 'internship': 'تدريب'}
+    return m.get(v, v)
+
+import html as _html
+def dec(v):
+    return _html.unescape(_html.unescape(v)) if isinstance(v, str) else v
+
+rows = []
+seen = set()
+
+_amz_path = os.path.join(DATA, 'amazon.json')
+for j in (json.load(open(_amz_path)) if os.path.exists(_amz_path) else []):
+    g = gov_of(j.get('city'), j.get('locality'), j.get('query_gov'))
+    if not g:
+        continue
+    posted = None
+    try:
+        posted = datetime.datetime.strptime(j['posted'], '%B %d, %Y').date().isoformat()
+    except Exception:
+        pass
+    eid = j['external_id']
+    if eid in seen:
+        continue
+    seen.add(eid)
+    rows.append({
+        'external_id': eid, 'title': j['title'], 'company': j.get('company'),
+        'governorate': g, 'city': j.get('city'), 'category': classify(j['title']),
+        'employment_type': emp_type(j.get('employment_type')), 'description': j.get('description'),
+        'source': 'amazon.jobs', 'source_url': j['url'], 'posted_at': posted,
+    })
+
+import os as _os
+if _os.path.exists(os.path.join(DATA, 'ha_jobs.json')):
+    for j in json.load(open(os.path.join(DATA, 'ha_jobs.json'))):
+        eid = j['external_id']
+        if eid in seen: continue
+        g = gov_of(j.get('city'))
+        if not g:
+            print('skip no-gov:', (j.get('title') or '')[:40]); continue
+        seen.add(eid)
+        rows.append({
+            'external_id': eid, 'title': j['title'], 'company': j.get('company'),
+            'governorate': g, 'city': j.get('city'), 'category': classify(j['title']),
+            'employment_type': None, 'description': j.get('description'),
+            'source': 'hassanallam.com', 'source_url': j['url'], 'posted_at': j.get('posted'),
+        })
+
+_enr_path = os.path.join(DATA, 'enriched.json')
+_enr = json.load(open(_enr_path)) if os.path.exists(_enr_path) else {}
+for url, j in _enr.items():
+    m = re.search(r'-(\d{6,})$', url) or re.search(r'(\d{6,})', url)
+    eid = 'li-' + (m.group(1) if m else re.sub(r'\W+', '', url)[-16:])
+    if eid in seen:
+        continue
+    g = gov_of(j.get('locality'), j.get('search_location'), j.get('query_gov'))
+    if not g:
+        continue
+    if is_foreign(j.get('locality'), j.get('search_location'), j.get('company'), url):
+        print('skip non-egypt:', (j.get('title') or '')[:40]); continue
+    seen.add(eid)
+    rows.append({
+        'external_id': eid, 'title': j['title'], 'company': j.get('company'),
+        'governorate': g, 'city': j.get('locality'), 'category': classify(j['title']),
+        'employment_type': emp_type(j.get('employmentType')), 'description': j.get('description'),
+        'source': src_of(url), 'source_url': url, 'posted_at': j.get('datePosted'),
+        'expires_at': j.get('validThrough'),
+    })
+
+# drop obviously non-jobs / duplicates by (title, company)
+ded = {}
+for r in rows:
+    k = ((r['title'] or '').strip().lower(), (r['company'] or '').strip().lower())
+    if k not in ded:
+        ded[k] = r
+rows = list(ded.values())
+print('rows to upsert', len(rows))
+
+def upsert(batch):
+    req = urllib.request.Request(
+        SB + '/rest/v1/jobs?on_conflict=external_id',
+        data=json.dumps(batch).encode(),
+        headers={'apikey': SK, 'Authorization': 'Bearer ' + SK, 'Content-Type': 'application/json',
+                 'Prefer': 'resolution=merge-duplicates,return=minimal'},
+        method='POST')
+    with urllib.request.urlopen(req, timeout=60) as f:
+        return f.status
+
+rows=[{k: dec(v) for k, v in r.items()} for r in rows]
+KEYS=['external_id','title','company','governorate','city','category','employment_type','description','source','source_url','posted_at','expires_at']
+rows=[{k: r.get(k) for k in KEYS} for r in rows]
+for i in range(0, len(rows), 50):
+    b = rows[i:i + 50]
+    try:
+        st = upsert(b)
+        print('batch', i, 'status', st)
+    except Exception as e:
+        print('batch', i, 'ERR', e, getattr(e, 'read', lambda: b'')()[:300])
+
+import collections
+print(collections.Counter(r['governorate'] for r in rows).most_common())
+# translate any new rows to Arabic (keeps originals; see /tmp/translate_jobs.py)
+try:
+    import subprocess, os
+    env=dict(os.environ, BUDGET='150', LIMIT='200')
+    subprocess.run(['python3',os.path.join(os.path.dirname(os.path.abspath(__file__)),'translate.py')], env=env, timeout=300)
+except Exception as e:
+    print('translate step skipped:', str(e)[:80])
+print(collections.Counter(r['source'] for r in rows))
