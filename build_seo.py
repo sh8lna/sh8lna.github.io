@@ -202,6 +202,34 @@ def write(path,content):
     os.makedirs(os.path.dirname(path),exist_ok=True)
     open(path,'w',encoding='utf-8').write(content)
 
+def cleanup_stale_job_pages(jobs, job_root=None):
+    """Remove generated detail pages whose jobs are no longer active."""
+    job_root = job_root or os.path.join(ROOT, 'job')
+    if not os.path.isdir(job_root):
+        return 0
+    active_slugs = {job_url(j).strip('/').split('/')[-1] for j in jobs}
+    removed = 0
+    for entry in os.scandir(job_root):
+        if not entry.is_dir(follow_symlinks=False) or entry.name in active_slugs:
+            continue
+        index_path = os.path.join(entry.path, 'index.html')
+        if not os.path.isfile(index_path) or os.path.islink(index_path):
+            continue
+        with open(index_path, encoding='utf-8') as page:
+            content = page.read()
+        # Only remove pages produced by this generator, never unrelated files.
+        if '<main class="detail-wrap">' not in content or 'class="apply-btn"' not in content:
+            continue
+        os.remove(index_path)
+        try:
+            os.rmdir(entry.path)
+        except OSError:
+            pass
+        removed += 1
+    if removed:
+        print('removed stale job page routes', removed)
+    return removed
+
 def main():
     jobs=fetch_jobs()
     print('jobs',len(jobs))
@@ -268,6 +296,7 @@ def main():
     if '<!--FOOTERLINKS-->' in src:
         src=re.sub(r'<!--FOOTERLINKS-->.*?<!--/FOOTERLINKS-->','<!--FOOTERLINKS-->'+block+'<!--/FOOTERLINKS-->',src,flags=re.S)
     open(idx,'w',encoding='utf-8').write(src)
+    cleanup_stale_job_pages(jobs)
     print('pages',len(urls),'govs',len(govs),'cats',len(cats),'jobs',len(jobs))
 
 main()
