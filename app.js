@@ -45,12 +45,14 @@
   (function(){var s=document.createElement('style');s.textContent=toastCss;document.head.appendChild(s);})();
 
   async function loadJobs(){
-    var url=SB+'/rest/v1/jobs?select=id,title,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url,description&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000';
+    var url=SB+'/rest/v1/jobs?select=id,title,title_ar,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url,description,description_ar&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000';
     var r=await fetch(url,{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
     if(!r.ok)throw new Error('HTTP '+r.status);
     return r.json();
   }
 
+  function tAr(j){return dec(j.title_ar||j.title||'');}
+  function dAr(j){return j.description_ar||j.description||'';}
   function counts(key){var s={};jobs.forEach(function(j){if(j[key])s[j[key]]=(s[j[key]]||0)+1;});return s;}
   function sortedKeys(obj){return Object.keys(obj).sort(function(a,b){return obj[b]-obj[a];});}
 
@@ -62,7 +64,7 @@
       if(state.type&&j.employment_type!==state.type)return false;
       if(state.days&&daysAgo(j.posted_at)>Number(state.days))return false;
       if(co&&String(j.company||'').toLowerCase().indexOf(co)===-1)return false;
-      if(q){var hay=[j.title,j.company,j.city,j.category,j.description].join(' ').toLowerCase();if(hay.indexOf(q)===-1)return false;}
+      if(q){var hay=[j.title,j.title_ar,j.company,j.city,j.category,j.description,j.description_ar].join(' ').toLowerCase();if(hay.indexOf(q)===-1)return false;}
       return true;
     });
     out.sort(function(a,b){
@@ -77,7 +79,7 @@
     var saved=isSaved(j.id),fresh=daysAgo(j.posted_at)<=3;
     return '<article class="job-card fade-up">'+
       '<div class="job-head"><div class="co-logo" aria-hidden="true">'+esc(initials(j.company))+'</div>'+
-        '<div><h3 class="job-title"><a href="#/job/'+esc(j.id)+'">'+esc(j.title)+'</a></h3>'+
+        '<div><h3 class="job-title"><a href="#/job/'+esc(j.id)+'">'+esc(tAr(j))+'</a></h3>'+
         '<p class="job-company">'+esc(j.company||'شركة')+(j.city?' · '+esc(j.city):'')+'</p></div></div>'+
       '<div class="chips">'+(fresh?'<span class="badge-new">جديد</span>':'')+
         '<span class="chip gov">'+esc(j.governorate||'مصر')+'</span>'+
@@ -185,7 +187,7 @@
     var j=null;for(var i=0;i<jobs.length;i++)if(String(jobs[i].id)===String(id))j=jobs[i];
     if(!j){app.innerHTML='<div class="detail-wrap"><div class="detail"><h1>الوظيفة مش موجودة</h1><p class="small muted">يمكن الوظيفة اتشالت أو اللينك قديم.</p><a class="back-link" href="#/jobs">رجوع للوظايف</a></div></div>';return;}
     pushViewed(j.id);
-    document.title=j.title+' — '+(j.company||'شغلنا');
+    document.title=tAr(j)+' — '+(j.company||'شغلنا');
     var saved=isSaved(j.id);
     app.innerHTML='<div class="detail-wrap"><div class="detail">'+
       '<div class="job-head"><div class="co-logo" aria-hidden="true">'+esc(initials(j.company))+'</div><div>'+
@@ -201,7 +203,8 @@
       '<div class="detail-actions"><button class="icon-btn'+(saved?' on':'')+'" data-save="'+esc(j.id)+'">'+(saved?'محفوظة':'حفظ الوظيفة')+'</button>'+
         '<button class="icon-btn" data-share="'+esc(j.id)+'">مشاركة</button>'+
         '<button class="icon-btn" data-copy="'+esc(j.id)+'">نسخ الرابط</button></div>'+
-      '<div class="desc">'+esc(j.description||'التفاصيل الكاملة على صفحة الوظيفة الأصلية.')+'</div>'+
+      '<div class="desc">'+esc(dAr(j)||'التفاصيل الكاملة على صفحة الوظيفة الأصلية.')+'</div>'+
+      ((j.title_ar&&j.description)?'<details class="orig"><summary>النص الأصلي (إنجليزي)</summary><div class="desc" dir="ltr">'+esc(j.title)+'<br><br>'+esc(j.description)+'</div></details>':'')+
       '<div class="note">المصدر: '+esc(j.source||'مصدر عام')+' · الوظيفة معروضة زي ما هي من المصدر، والتقديم بيتم على الصفحة الأصلية. لو الإعلان اتقفل، اللينك الأصلي هو المرجع.</div>'+
       '<a class="back-link" href="#/jobs">← رجوع للوظايف</a>'+
     '</div></div>';

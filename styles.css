@@ -155,3 +155,7 @@ img{max-width:100%}
 /* search button alignment */
 .search-panel .btn{align-self:end;height:46px;padding:0 26px;white-space:nowrap}
 @media (max-width:1000px){.search-panel .btn{height:46px;width:100%;grid-column:1/-1}}
+/* original-language block */
+details.orig{margin-top:18px;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+details.orig summary{cursor:pointer;font-weight:700;color:var(--navy);font-size:14px}
+details.orig .desc{margin-top:10px;font-size:14px;color:#334155}
