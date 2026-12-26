@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>لوحة إدارة شغلنا</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="/assets/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/styles.css?v=25">
+<style>
+.admin-wrap{max-width:1180px;margin:0 auto;padding:24px 20px 60px}
+.admin-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:18px}
+.admin-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.admin-head h1{font-size:22px;color:var(--navy);margin:0}
+.admin-table{width:100%;border-collapse:collapse;font-size:13px}
+.admin-table th,.admin-table td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+.admin-table th{background:#f8fafc;font-weight:700;color:var(--ink-soft);position:sticky;top:0}
+.admin-table tr:hover td{background:#fbfdff}
+.pill{font-size:11px;border-radius:999px;padding:2px 9px;display:inline-block}
+.pill.on{background:#dcfce7;color:#166534}
+.pill.off{background:#fee2e2;color:#991b1b}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.form-grid .fld{margin:0}
+.form-grid textarea{min-height:110px;font-family:inherit}
+.muted{color:var(--ink-soft)}
+.small-note{font-size:12px;color:var(--ink-soft)}
+.hidden{display:none!important}
+.btn-sm{padding:6px 12px;font-size:12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font:inherit;font-weight:700;color:var(--navy)}
+.btn-sm:hover{border-color:var(--blue);color:var(--blue)}
+.btn-sm.danger:hover{border-color:#dc2626;color:#dc2626}
+#msg{margin:12px 0;font-size:13px}
+#msg.err{color:#991b1b}#msg.ok{color:#166534}
+</style>
+</head>
+<body>
+<header class="site-header"><div class="wrap header-inner">
+  <a class="brand" href="/" aria-label="شغلنا"><img class="logo-img" src="/assets/logo.svg" alt="" width="42" height="42"><span class="brand-text"><span class="brand-name">شغلنا</span><span class="brand-tag">لوحة الإدارة</span></span></a>
+  <nav class="header-nav"><a class="nav-link" href="/">الموقع</a><a class="nav-link active" href="/admin/">الإدارة</a></nav>
+  <button class="btn-ghost hidden" id="signout">خروج</button>
+</div></header>
+<main class="admin-wrap">
+  <div id="msg"></div>
+
+  <section id="login" class="admin-card hidden">
+    <h1>تسجيل الدخول</h1>
+    <p class="muted small">الدخول متاح لإيميل واحد بس. هيوصلك لينك على الإيميل، اضغط عليه وهترجع هنا تلقائي.</p>
+    <div class="fld"><label for="email">الإيميل</label><input id="email" type="email" value="zayed9540@gmail.com" autocomplete="email"></div>
+    <button class="btn" id="sendlink" style="margin-top:10px">ابعت لينك الدخول</button>
+  </section>
+
+  <section id="panel" class="hidden">
+    <div class="admin-card">
+      <div class="admin-head"><h1>الوظايف</h1><div><span class="small-note" id="who"></span></div></div>
+      <div class="form-grid" style="margin-bottom:12px">
+        <div class="fld"><label for="q">بحث</label><input id="q" type="search" placeholder="عنوان، شركة، محافظة…"></div>
+        <div class="fld"><label for="filter">الحالة</label><select id="filter"><option value="all">الكل</option><option value="active">نشطة</option><option value="inactive">معطّلة</option></select></div>
+        <div class="fld"><label for="limit">عدد الصفوف</label><select id="limit"><option>50</option><option>100</option><option selected>200</option></select></div>
+      </div>
+      <div style="max-height:60vh;overflow:auto"><table class="admin-table"><thead><tr>
+        <th>العنوان</th><th>الشركة</th><th>المحافظة</th><th>المجال</th><th>النشر</th><th>الحالة</th><th>إجراءات</th>
+      </tr></thead><tbody id="rows"></tbody></table></div>
+      <p class="small-note" id="count"></p>
+    </div>
+
+    <div class="admin-card">
+      <div class="admin-head"><h1 id="formTitle">إضافة وظيفة</h1><button class="btn-sm" id="newbtn">جديدة</button></div>
+      <form id="jobform" class="form-grid">
+        <input type="hidden" id="f-id">
+        <div class="fld"><label for="f-title">العنوان (إنجليزي/أصلي)</label><input id="f-title" required></div>
+        <div class="fld"><label for="f-title_ar">العنوان بالعربي</label><input id="f-title_ar"></div>
+        <div class="fld"><label for="f-company">الشركة</label><input id="f-company"></div>
+        <div class="fld"><label for="f-governorate">المحافظة</label><input id="f-governorate" placeholder="القاهرة"></div>
+        <div class="fld"><label for="f-city">المدينة</label><input id="f-city"></div>
+        <div class="fld"><label for="f-category">المجال</label><input id="f-category"></div>
+        <div class="fld"><label for="f-employment_type">نوع الوظيفة</label><input id="f-employment_type" placeholder="دوام كامل"></div>
+        <div class="fld"><label for="f-posted_at">تاريخ النشر</label><input id="f-posted_at" type="date"></div>
+        <div class="fld"><label for="f-source_url">لينك التقديم الأصلي</label><input id="f-source_url" type="url" placeholder="https://…"></div>
+        <div class="fld"><label for="f-source">المصدر</label><input id="f-source" placeholder="linkedin.com"></div>
+        <div class="fld" style="grid-column:1/-1"><label for="f-description">الوصف (أصلي)</label><textarea id="f-description"></textarea></div>
+        <div class="fld" style="grid-column:1/-1"><label for="f-description_ar">الوصف بالعربي</label><textarea id="f-description_ar"></textarea></div>
+        <div style="grid-column:1/-1;display:flex;gap:8px"><button class="btn" type="submit">حفظ</button><button class="btn-sm" type="button" id="resetbtn">تفريغ</button></div>
+      </form>
+    </div>
+  </section>
+</main>
+<script type="module" src="/admin/admin.js?v=1"></script>
+</body>
+</html>
