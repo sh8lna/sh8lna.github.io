@@ -221,7 +221,7 @@ def main():
     for u in urls: sm.append('  <url><loc>%s%s</loc></url>'%(BASE,u))
     sm.append('</urlset>')
     write(os.path.join(ROOT,'sitemap.xml'),'\n'.join(sm)+'\n')
-    write(os.path.join(ROOT,'robots.txt'),'User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n'%BASE)
+    write(os.path.join(ROOT,'robots.txt'),'User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /pipeline/\n\nSitemap: %s/sitemap.xml\n'%BASE)
     # footer links on home
     idx=os.path.join(ROOT,'index.html'); src=open(idx,encoding='utf-8').read()
     block=('<div class="footer-links">'+

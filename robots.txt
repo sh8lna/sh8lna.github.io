@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /admin/
+Disallow: /pipeline/
 
 Sitemap: https://sh8lna.github.io/sitemap.xml
