@@ -110,6 +110,7 @@
         '<div class="fld"><label for="scat">المجال</label><select id="scat"><option value="">كل المجالات</option>'+sortedKeys(c).map(function(k){return '<option'+(state.cat===k?' selected':'')+'>'+esc(k)+'</option>';}).join('')+'</select></div>'+
         '<button class="btn" id="sgo">ابحث</button>'+
       '</div>'+
+      '<div class="hero-cats">'+sortedKeys(c).map(function(k){return '<a class="hero-cat" href="#/cat/'+encodeURIComponent(k)+'">'+esc(k)+' <b>'+c[k]+'</b></a>';}).join('')+'</div>'+
       '<div class="hero-stats"><span><b>'+jobs.length+'</b> وظيفة متاحة</span><span><b>'+Object.keys(g).length+'</b> محافظة</span><span><b>'+Object.keys(c).length+'</b> مجال</span></div>'+
     '</div></section>';
   }
@@ -252,7 +253,7 @@
   function fillFooter(){
     var g=counts('governorate'),c=counts('category');
     if($('footer-govs'))$('footer-govs').innerHTML=sortedKeys(g).slice(0,10).map(function(k){return '<a href="#/gov/'+encodeURIComponent(k)+'">'+esc(k)+'</a>';}).join('');
-    if($('footer-cats'))$('footer-cats').innerHTML=sortedKeys(c).slice(0,8).map(function(k){return '<a href="#/cat/'+encodeURIComponent(k)+'">'+esc(k)+'</a>';}).join('');
+    if($('footer-cats'))$('footer-cats').innerHTML=sortedKeys(c).map(function(k){return '<a href="#/cat/'+encodeURIComponent(k)+'">'+esc(k)+'</a>';}).join('');
   }
 
   function setNav(name){

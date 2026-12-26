@@ -162,3 +162,8 @@ details.orig .desc{margin-top:10px;font-size:14px;color:#334155}
 /* dual-language titles */
 .job-title-en{font-size:12.5px;color:var(--ink-soft);margin:2px 0 0;font-weight:600;letter-spacing:.1px}
 .detail .job-title-en{font-size:15px;margin:2px 0 4px}
+/* hero category chips */
+.hero-cats{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.hero-cat{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.18);color:#e6eefc;border-radius:999px;padding:6px 13px;font-size:13px;font-weight:600}
+.hero-cat:hover{background:rgba(255,255,255,.18);text-decoration:none}
+.hero-cat b{color:#9fc0ff;font-weight:800;margin-inline-start:4px}
