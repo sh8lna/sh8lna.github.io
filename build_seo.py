@@ -79,11 +79,34 @@ def head(title,desc,canonical,extra=''):
 <link rel="apple-touch-icon" href="/assets/logo-128.png">
 <link rel="stylesheet" href="/styles.css?v=29">{extra}"""
 
+
+BLOG='https://sh8lna.blogspot.com/'
+_BLOG_FALLBACK=[('إزاي تكتب CV يعدّي فلتر ATS في 2026 (خطوة بخطوة)','2026/12/cv-ats-2026.html'),
+ ('أسئلة المقابلة الشائعة وإزاي تجاوبها صح (بأمثلة)','2026/12/blog-post.html'),
+ ('وظايف المساحة في مصر: الشركات بتطلب إيه فعلاً','2026/12/blog-post_26.html'),
+ ('إزاي تلاقي شغل قريب من محافظتك في مصر','2026/12/blog-post_211.html'),
+ ('أخطاء بتخلي الشركة ترفضك من أول دقيقة','2026/12/blog-post_430.html'),
+ ('شغلنا: موقع وظايف مصر وإزاي تستخدمه صح','2026/12/blog-post_725.html')]
+
+def blog_posts(limit=6):
+    try:
+        import urllib.request as _u
+        req=_u.Request(BLOG+'feeds/posts/default?alt=json&max-results=%d'%limit, headers={'User-Agent':'Mozilla/5.0'})
+        d=json.loads(_u.urlopen(req,timeout=8).read().decode('utf-8','ignore'))
+        out=[]
+        for e in d['feed'].get('entry',[])[:limit]:
+            alt=[l['href'] for l in e['link'] if l['rel']=='alternate']
+            if alt: out.append((e['title']['$t'], alt[0]))
+        if out: return out
+    except Exception:
+        pass
+    return [(t, BLOG+p) for t,p in _BLOG_FALLBACK[:limit]]
+
 def nav(active=''):
     def cls(k): return 'nav-link active' if active==k else 'nav-link'
     return f"""<header class="site-header"><div class="wrap header-inner">
 <a class="brand" href="/" aria-label="شغلنا — الرئيسية"><img class="logo-img" src="/assets/logo.svg" alt="" width="42" height="42"><span class="brand-text"><span class="brand-name">شغلنا</span><span class="brand-tag">وظايف مصر</span></span></a>
-<nav class="header-nav" aria-label="التنقل الرئيسي"><a href="/" class="{cls('home')}">الرئيسية</a><a href="/#/jobs" class="{cls('jobs')}">الوظايف</a><a href="/categories/" class="{cls('cats')}">التخصصات</a><a href="/#/saved" class="{cls('saved')}">المحفوظة</a><a href="/about/" class="{cls('about')}">عن الموقع</a></nav>
+<nav class="header-nav" aria-label="التنقل الرئيسي"><a href="/" class="{cls('home')}">الرئيسية</a><a href="/#/jobs" class="{cls('jobs')}">الوظايف</a><a href="/categories/" class="{cls('cats')}">التخصصات</a><a href="/#/saved" class="{cls('saved')}">المحفوظة</a><a href="https://sh8lna.blogspot.com/" class="nav-link" target="_blank" rel="noopener">المدونة</a><a href="/about/" class="{cls('about')}">عن الموقع</a></nav>
 <a class="btn-ghost header-cta" href="/#/jobs">تصفّح الوظايف</a></div></header>"""
 
 def footer(govs,cats):
@@ -94,6 +117,7 @@ def footer(govs,cats):
 <div class="footer-col"><h4>الموقع</h4><a href="/">الرئيسية</a><a href="/#/jobs">كل الوظايف</a><a href="/#/saved">المحفوظة</a><a href="/about/">عن شغلنا</a><a href="/privacy/">سياسة الخصوصية</a></div>
 <div class="footer-col"><h4>تصفّح</h4><div class="footer-links-mini">{c}</div></div>
 <div class="footer-col"><h4>المحافظات</h4><div class="footer-links-mini">{g}</div></div></div>
+<div class="wrap footer-blog"><h4>من المدونة</h4><div class="footer-blog-links">{''.join('<a href="%s">%s</a>'%(u,esc(t)) for t,u in blog_posts(6))}</div></div>
 <div class="wrap footer-bottom"><p class="small muted">© {datetime.date.today().year} شغلنا — كل الوظايف ملك أصحابها، واللينكات بتودّي على المصدر الأصلي.</p></div></footer>"""
 
 def card(j):

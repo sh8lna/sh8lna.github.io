@@ -171,3 +171,10 @@ details.orig .desc{margin-top:10px;font-size:14px;color:#334155}
 .tiles{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px}
 .tile{padding:11px 13px;font-size:13px;border-radius:12px}
 .tile .count{font-size:11px;padding:1px 8px}
+
+/* footer blog block */
+.footer-blog{border-top:1px solid rgba(255,255,255,.12);margin-top:24px;padding-top:18px}
+.footer-blog h4{color:#fff;font-size:14px;margin:0 0 10px}
+.footer-blog-links{display:flex;flex-wrap:wrap;gap:8px 18px}
+.footer-blog-links a{color:#c7d6ee;font-size:13px;text-decoration:none}
+.footer-blog-links a:hover{color:#fff;text-decoration:underline}
