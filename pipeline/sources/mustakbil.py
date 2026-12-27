@@ -19,7 +19,7 @@ LIST_URL = 'https://eg.mustakbil.com/jobs/egypt'
 LIMIT = max(1, min(20, int(os.environ.get('MUSTAKBIL_MAX_JOBS', '10'))))
 UA = 'Mozilla/5.0 (compatible; ShoghlnaJobCollector/1.0)'
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from job_metadata import extract_job_metadata
+from job_metadata import extract_job_metadata, extract_salary_jsonld
 
 
 class JsonLdParser(HTMLParser):
@@ -128,6 +128,9 @@ def main():
         if not posting:
             continue
         metadata = extract_job_metadata(posting.get('description'))
+        structured_salary = extract_salary_jsonld(posting.get('baseSalary'))
+        if structured_salary:
+            metadata.update(structured_salary)
         # Drop the source description after extracting only explicit salary and
         # contact fields; the description is never written to the feed.
         posting.pop('description', None)

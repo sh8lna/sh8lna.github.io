@@ -142,6 +142,50 @@ def extract_salary(description):
             "salary_currency": None, "salary_period": None, "salary_text": None}
 
 
+def extract_salary_jsonld(base_salary):
+    """Parse an explicit Schema.org baseSalary object without inferring units."""
+    if not isinstance(base_salary, dict):
+        return None
+    value = base_salary.get('value')
+    if isinstance(value, dict):
+        low_raw = value.get('minValue', value.get('value'))
+        high_raw = value.get('maxValue', value.get('value'))
+        unit = value.get('unitText') or base_salary.get('unitText')
+    else:
+        low_raw = high_raw = value
+        unit = base_salary.get('unitText')
+
+    def amount(raw):
+        if isinstance(raw, bool) or raw is None:
+            return None
+        if isinstance(raw, (int, float)):
+            number = float(raw)
+        else:
+            cleaned = str(raw).strip().replace(',', '')
+            if not re.fullmatch(r'\d+(?:\.\d+)?', cleaned):
+                return None
+            number = float(cleaned)
+        if number <= 0 or number > 1000000000:
+            return None
+        return int(number) if number.is_integer() else number
+
+    low, high = amount(low_raw), amount(high_raw)
+    if low is None and high is None:
+        return None
+    if low is None: low = high
+    if high is None: high = low
+    if low > high: low, high = high, low
+    currency = str(base_salary.get('currency') or '').strip().upper()
+    if not re.fullmatch(r'[A-Z]{3}', currency):
+        currency = None
+    unit = re.sub(r'\s+', ' ', str(unit or '').strip().upper())
+    periods = {'HOUR':'hour','HOURLY':'hour','DAY':'day','DAILY':'day',
+               'WEEK':'week','WEEKLY':'week','MONTH':'month','MONTHLY':'month',
+               'YEAR':'year','YEARLY':'year','ANNUAL':'year'}
+    return {'salary_stated': True, 'salary_min': low, 'salary_max': high,
+            'salary_currency': currency, 'salary_period': periods.get(unit), 'salary_text': None}
+
+
 _EMAIL_CUE = re.compile(r"\b(?:apply|application|contact|email|e-mail|send|resume|cv|recruit(?:er|ment)?|talent|hiring|candidate|reach\s+out|phone|telephone|whatsapp)\b|تقديم|للتقديم|للتواصل|بريد|إيميل|ايميل|ارسل|إرسال|واتساب|اتصل|تواصل", re.I)
 _EMAIL = re.compile(r"(?<![\w.+-])([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})(?![\w.-])", re.I)
 _URL = re.compile(r"https?://[^\s<>\"']+", re.I)
