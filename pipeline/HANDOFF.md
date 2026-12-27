@@ -10,7 +10,7 @@ bash pipeline/run_pass.sh
 
 The script reads `SUPABASE_SERVICE_KEY`, `GITHUB_TOKEN`, and optional `SUPABASE_ACCESS_TOKEN` from environment variables or matching files in the private directory named by `SH8LNA_SECRETS_DIR`. Never put credential values or a private directory path in this repo. The optional Supabase PAT only improves governorate-count ordering; without it, the pass continues with surveying first.
 
-Run it from a clone of `sh8lna/sh8lna.github.io` (the site source and the pipeline live in the same repo). `run_pass.sh` snapshots the user-visible active-job fields before collection, then runs `collect_linkedin.py` → `prioritize.py` → `enrich_linkedin.py` → `sources/hassan_allam.py` → `ingest.py` (including translation). It snapshots the active jobs again afterward. If the canonical snapshots are identical, it exits without rebuilding static files or pushing. If any active job was added, removed, or materially changed, it runs `build_seo.py` and then `deploy.sh` (commit + push to `main`). LinkedIn search collection uses up to two pages and detail enrichment defaults to up to three pages, with 15 seconds between requests; on HTTP 429 it stops and resumes the same query on the next pass. The detail limit can be adjusted with `LINKEDIN_DETAIL_LIMIT` (maximum six).
+Run it from a clone of `sh8lna/sh8lna.github.io` (the site source and the pipeline live in the same repo). `run_pass.sh` snapshots the user-visible active-job fields before collection, then runs `collect_linkedin.py` → `prioritize.py` → `enrich_linkedin.py` → `sources/hassan_allam.py` → `sources/mustakbil.py` → `sources/marriott.py` → `ingest.py` (including translation). The two new collectors each validate up to 10 postings per pass and emit no description fields. If the canonical snapshots are identical, the script exits without rebuilding static files or pushing. If any active job was added, removed, or materially changed, it runs `build_seo.py` and then `deploy.sh` (commit + push to `main`). LinkedIn search collection uses up to two pages and detail enrichment defaults to up to three pages, with 15 seconds between requests; on HTTP 429 it stops and resumes the same query on the next pass. The detail limit can be adjusted with `LINKEDIN_DETAIL_LIMIT` (maximum six).
 
 ## Credentials (names only — nothing secret is in this repo)
 
@@ -32,7 +32,7 @@ The fine-grained GitHub PAT `Shoghlna site deploy Dec 2026` was issued on Decemb
 
 - **Source of truth: the Supabase `jobs` table** (project `ulixfegclxrfyqznfxsg`). Public read is RLS-limited to `is_active = true`; admin writes are RLS-scoped to the owner's Google account. Columns include `title`, `title_ar`, `description`, `description_ar`, `company`, `governorate`, `city`, `category`, `source`, `source_url`, `posted_at`, `is_active`, `check_status`, `last_checked_at`.
 - The website reads `data/jobs.json` (rebuilt by `build_seo.py` from Supabase) and falls back to Supabase directly.
-- **State files are transient** (`$SH8LNA_DATA`, default `/tmp`): `li_items.json`, `li_all.json`, `enriched.json`, `amazon.json`, `ha_jobs.json`, `queue.json`. `collect_linkedin.py` creates `li_items.json` from public Egypt search pages each run, so no pre-existing `/tmp` file is required. The search rotation cursor is `pipeline/linkedin_state.json`; a successful search advances it locally, and a later data-change publish includes it. A fresh run only adds or updates rows; it never deletes existing jobs.
+- **State files are transient** (`$SH8LNA_DATA`, default `/tmp`): `li_items.json`, `li_all.json`, `enriched.json`, `amazon.json`, `ha_jobs.json`, `mustakbil_jobs.json`, `marriott_jobs.json`, `queue.json`. `collect_linkedin.py` creates `li_items.json` from public Egypt search pages each run, so no pre-existing `/tmp` file is required. The search rotation cursor is `pipeline/linkedin_state.json`; a successful search advances it locally, and a later data-change publish includes it. A fresh run only adds or updates rows; it never deletes existing jobs.
 - Static output (`job/`, `jobs/`, `categories/`, `sitemap.xml`, `data/jobs.json`) is generated only when the active-job snapshot changes, then committed by `deploy.sh`.
 
 ## Stages
@@ -43,6 +43,8 @@ The fine-grained GitHub PAT `Shoghlna site deploy Dec 2026` was issued on Decemb
 | `prioritize.py` | Surveying titles are always first; when the optional PAT works, least-covered governorates break ties. |
 | `enrich_linkedin.py` | Fetches up to three remaining LinkedIn detail pages by default (configurable up to six), sequentially and 15 seconds apart, and stops on HTTP 429. Stores `JobPosting` JSON-LD into `enriched.json`. |
 | `sources/hassan_allam.py` | Reads Hassan Allam's careers page (`__NEXT_DATA__` → `jobsList`), keeps Egypt-only roles (location is in `acf.job.code`), writes `ha_jobs.json`. |
+| `sources/mustakbil.py` | Reads Mustakbil's Egypt `ItemList`, fetches up to 10 job details, and keeps only detail-page `JobPosting` JSON-LD whose `jobLocation.addressCountry` is Egypt. Keeps Mustakbil's job page as the apply entry point; emits no description. |
+| `sources/marriott.py` | Reads Marriott's Cairo-radius careers results, fetches up to 10 detail pages, requires the listing's map location to include Egypt and the original Apply link to use Oracle Recruiting, then writes title/company/city/apply URL only. |
 | `ingest.py` | Merges all sources, applies the Egypt-only guard, maps city → governorate and title → category, upserts to Supabase, then calls `translate.py` for any row with no Arabic yet. |
 | `translate.py` | Machine-translates `title`/`description` to Arabic via the keyless `clients5.google.com/translate_a/t?client=dict-chrome-ex` endpoint. |
 | `fix_titles.py` | Strips English posting noise ("is hiring", "vacancy", company suffixes) before translating, and retranslates awkward long Arabic titles. Run manually when titles look bad. |
@@ -58,12 +60,15 @@ The fine-grained GitHub PAT `Shoghlna site deploy Dec 2026` was issued on Decemb
 4. **Never invent a listing, a company, or a governorate.** If a source gives no city, the row is skipped — no guessing.
 5. **No empty pages.** A governorate or category page is only published when it has at least one live listing; categories come from the data, not a hardcoded list.
 
-## Known limits (as of 2026-12-26)
+## Known limits (as of 2026-12-27)
 
 - **LinkedIn**: HTTP 429 has occurred after a handful of page fetches. Search is limited to two pages; detail enrichment defaults to three pages with 15-second spacing and can be raised gradually with `LINKEDIN_DETAIL_LIMIT` after timing shows safe headroom. On 429 it stops without retrying or advancing the search cursor; the next 4-hour pass resumes that keyword. `eg.linkedin.com` may be less throttled than `www`.
 - **Orascom Construction**: Oracle Recruiting REST works (`fa-esco-saasfaprod1.fa.ocs.oraclecloud.com`, `siteNumber=CX_1001`) but returns only 8 open Egypt reqs and all say just "Egypt" with no city, so they cannot be placed in a governorate. Nothing ingested.
 - **Arab Contractors**: `arabcont.com/Hiring` currently renders zero openings (empty state). Nothing to ingest.
-- **Blocked sources**: Wuzzuf, Bayon, Alion, NeoJeen, Workable return 403 or no JSON-LD.
+- **Blocked sources**: Wuzzuf, Bayon, Alion, NeoJeen, Workable return 403 or no JSON-LD. Wazfna and IHG were browser-readable on 2026-12-27 but returned HTTP 403 to unauthenticated source fetches, so they were not added.
+- **Mustakbil**: the Egypt page returned 82 open jobs and a 20-entry `ItemList`; the collector validates at most ten detail pages per pass and keeps only Egypt `JobPosting` JSON-LD. It stores no description.
+- **Marriott Careers**: the public Cairo-radius page returned ten current cards; all ten detail pages had an Egypt map location and an Oracle Apply URL. The collector validates at most ten per pass and stores no description. Its current query is Cairo/Giza coverage, not an Egypt-wide search.
+- **Badr mapping**: Badr maps to Cairo Governorate, as Cairo Governorate's official portal lists Badr among the governorate's three new cities: https://www.cairo.gov.eg/en/about-governorate/cairo-in-lines.
 - **Amazon.jobs**: `search.json` gives ~65 Egypt jobs; already ingested.
 - **Supabase magic-link sign-in** for `/admin/` was never confirmed (the email did not arrive), so the admin write path is unverified end to end. RLS is in place regardless.
 

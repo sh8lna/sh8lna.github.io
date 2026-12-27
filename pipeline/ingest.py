@@ -6,8 +6,9 @@ DATA = os.environ.get('SH8LNA_DATA', '/tmp')
 SK = cred('SUPABASE_SERVICE_KEY')
 SB = os.environ.get('SUPABASE_URL','https://ulixfegclxrfyqznfxsg.supabase.co')
 
+# Cairo Governorate's official portal lists Badr City among its new cities.
 GOV = {
-    'cairo': 'القاهرة', 'القاهرة': 'القاهرة', 'new cairo': 'القاهرة', 'nasr city': 'القاهرة',
+    'cairo': 'القاهرة', 'القاهرة': 'القاهرة', 'new cairo': 'القاهرة', 'nasr city': 'القاهرة', 'badr city': 'القاهرة', 'badr': 'القاهرة',
     'maadi': 'القاهرة', 'heliopolis': 'القاهرة', 'downtown': 'القاهرة', 'zamalek': 'القاهرة',
     'giza': 'الجيزة', 'الجيزة': 'الجيزة', '6th of october': 'الجيزة', 'sheikh zayed': 'الجيزة',
     'october': 'الجيزة', 'haram': 'الجيزة', 'dokki': 'الجيزة', 'mohandessin': 'الجيزة',
@@ -146,6 +147,35 @@ if _os.path.exists(os.path.join(DATA, 'ha_jobs.json')):
             'governorate': g, 'city': j.get('city'), 'category': classify(j['title']),
             'employment_type': None, 'description': j.get('description'),
             'source': 'hassanallam.com', 'source_url': j['url'], 'posted_at': j.get('posted'),
+        })
+
+_new_source_feeds = (
+    ('mustakbil_jobs.json', 'mustakbil.com'),
+    ('marriott_jobs.json', 'marriott.com'),
+)
+for _filename, _default_source in _new_source_feeds:
+    _feed_path = os.path.join(DATA, _filename)
+    if not os.path.exists(_feed_path):
+        continue
+    for j in json.load(open(_feed_path, encoding='utf-8')):
+        eid = j.get('external_id')
+        if not eid or eid in seen:
+            continue
+        city = j.get('city')
+        g = gov_of(city)
+        if not g:
+            print('skip new source without mapped Egypt governorate:', _default_source, (j.get('title') or '')[:40], '|', city)
+            continue
+        if is_foreign(j.get('country'), city):
+            print('skip non-Egypt new source row:', _default_source, (j.get('title') or '')[:40])
+            continue
+        seen.add(eid)
+        rows.append({
+            'external_id': eid, 'title': j['title'], 'company': j.get('company'),
+            'governorate': g, 'city': city, 'category': classify(j['title']),
+            'employment_type': emp_type(j.get('employment_type')), 'description': None,
+            'source': j.get('source') or _default_source, 'source_url': j['url'],
+            'posted_at': j.get('posted'), 'expires_at': j.get('expires'),
         })
 
 _enr_path = os.path.join(DATA, 'enriched.json')
