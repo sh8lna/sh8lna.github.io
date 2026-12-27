@@ -42,12 +42,13 @@ GOV = {
 
 CATS = [
     ('مساحة', r'survey|مساح|\bgis\b|setting out|geodes|topograph'),
+    ('تقنية معلومات وهندسة برمجيات', r'engineer|developer|software|data|devops|cloud|it |information technology|cyber|network security|information security|application security|programmer|qa |tester|sysadmin|network|architect|machine learning|ai '),
     ('أمن وحراسة', r'أمناء أمن|أمن وحراسة|فرد أمن|حارس أمن|مشرف أمن|أمن|امن|حراسة|\bsecurity\b|\bguard\b|safety\s*(?:&|and)\s*security'),
-    ('تقنية معلومات وهندسة برمجيات', r'engineer|developer|software|data|devops|cloud|it |information technology|programmer|qa |tester|sysadmin|network|architect|machine learning|ai '),
     ('مبيعات', r'sales|account manager|business development|business developer|key account|telesales|retail'),
     ('تسويق وتصميم', r'marketing|brand|social media|seo|content|designer|graphic|media buyer|communications'),
     ('مالية ومحاسبة', r'account|financ|audit|tax|treasur|payroll|bookkeep|controller|credit'),
     ('موارد بشرية وتوظيف', r'human resources|hr |recruit|talent|people|personnel'),
+    ('ضيافة وسياحة', r'\bguest\s+experience\b|\bguest\s+relations?\b|\bfront\s*desk\b|\bhousekeep(?:ing)?\b|\bfood\s*(?:&|and)\s*beverage\b|\bf\s*&\s*b\b|\bconcierge\b|\bbell(?:man|boy|hop)?\b|\bbanquet\b|\bkitchens?\b|\bchefs?\b|\bstewards?\b|\bspa\b|\breservations?\b|\blaundry\b|تجربة الضيوف|علاقات الضيوف|علاقات النزلاء|استقبال فندقي|موظف استقبال فندقي|مكتب استقبال فندقي|مكتب الاستقبال الفندقي|تدبير فندقي|تدبير الغرف|خدمة الغرف|الأغذية والمشروبات|الاغذية والمشروبات|الأطعمة والمشروبات|الاطعمة والمشروبات|كونسيرج|بيل بوي|حامل حقائب|ولائم|مأدبة|مآدب|مطبخ|مطابخ|شيف|طاهي|طباخ|ستيوارد|غسيل الأطباق|غسيل الملابس|مغسلة فندقية|سبا|منتجع صحي|حجوزات فندقية|حجوزات'),
     ('خدمة عملاء ودعم', r'customer|support|call center|service associate|care associate|helpdesk|reception'),
     ('هندسة وصناعة', r'mechanical|electrical|civil|site engineer|production|maintenance|quality|manufactur|industrial|chemist|hse|safety'),
     ('صحة', r'nurse|doctor|pharmac|medical|clinic|health|dental|physiotherap'),
