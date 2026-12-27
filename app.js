@@ -220,7 +220,7 @@
       if(!c||typeof c!=='object')return '';
       var kind=c.type,value=String(c.value||''),href='';
       if(kind==='email'&&/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(value))href='mailto:'+value;
-      else if(kind==='phone'&&/^\+?\d{10,15}$/.test(value))href='tel:'+value;
+      else if(kind==='phone'&&/^tel:\+\d{10,15}$/.test(String(c.href||'')))href=c.href;
       else if(kind==='whatsapp'&&/^https:\/\/wa\.me\/\d{10,15}$/.test(String(c.href||'')))href=c.href;
       else if(kind==='linkedin'&&/^https:\/\/www\.linkedin\.com\/(?:in|pub)\/[A-Za-z0-9%._/-]+$/.test(String(c.href||'')))href=c.href;
       if(!labels[kind]||!value)return '';

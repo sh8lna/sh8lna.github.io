@@ -147,6 +147,26 @@ _EMAIL = re.compile(r"(?<![\w.+-])([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})(?![\w.
 _URL = re.compile(r"https?://[^\s<>\"']+", re.I)
 _PHONE_CUE = re.compile(r"\b(?:phone|telephone|tel|mobile|call|contact|whatsapp|whats\s*app|apply|reach\s+out)\b|هاتف|موبايل|اتصل|تواصل|واتساب|للتقديم|للتواصل|رقم", re.I)
 _PHONE = re.compile(r"(?<!\w)(?:\+\s*\d|00\s*\d|0\d)(?:[\d\s().-]{6,}\d)(?!\w)")
+_EGYPT_MOBILE = re.compile(r"^01[0125]\d{8}$")
+_EGYPT_LANDLINE_LENGTHS = {
+    "2": {9}, "3": {8}, "13": {9}, "40": {9}, "45": {9}, "46": {9},
+    "47": {9}, "48": {9}, "50": {9}, "55": {9}, "57": {8, 9},
+    "62": {9}, "64": {9}, "65": {9}, "66": {9}, "68": {9}, "69": {9},
+    "82": {9}, "84": {9}, "86": {9}, "88": {9}, "92": {9}, "93": {9},
+    "95": {9}, "96": {9}, "97": {9},
+}
+_EXTENSION = re.compile(r"(?:\bext(?:ension)?\.?\s*[:#-]?\s*\d+|تحويلة\s*\d+)", re.I)
+
+
+def _egypt_e164_digits(local_digits):
+    if _EGYPT_MOBILE.fullmatch(local_digits):
+        return "20" + local_digits[1:]
+    if local_digits.startswith("0"):
+        nsn = local_digits[1:]
+        for area in sorted(_EGYPT_LANDLINE_LENGTHS, key=len, reverse=True):
+            if nsn.startswith(area) and len(nsn) in _EGYPT_LANDLINE_LENGTHS[area]:
+                return "20" + nsn
+    return None
 
 
 def _clean_url(raw):
@@ -156,7 +176,7 @@ def _clean_url(raw):
 def _phone_value(raw):
     raw = raw.strip()
     digits = re.sub(r"\D", "", raw)
-    if not 10 <= len(digits) <= 15:
+    if not 9 <= len(digits) <= 15:
         return None, None
     if raw.startswith("+"):
         value = "+" + digits
@@ -184,6 +204,11 @@ def extract_contacts(description):
             email = email_match.group(1)
             add("email", email, "mailto:" + email)
 
+    def international_digits(value, local_digits):
+        if value.startswith("+"):
+            return re.sub(r"\D", "", value)
+        return _egypt_e164_digits(local_digits)
+
     for match in _URL.finditer(text):
         url = _clean_url(match.group(0))
         around = text[max(0, match.start() - 160):min(len(text), match.end() + 160)]
@@ -195,14 +220,14 @@ def extract_contacts(description):
                 add("linkedin", clean, clean)
             elif host == "wa.me":
                 digits = re.sub(r"\D", "", parts.path)
-                if 10 <= len(digits) <= 15:
-                    clean = "https://wa.me/" + digits
-                    add("whatsapp", digits, clean)
+                normalized = _egypt_e164_digits(digits) or digits
+                if 10 <= len(normalized) <= 15:
+                    add("whatsapp", digits, "https://wa.me/" + normalized)
             elif host == "api.whatsapp.com" and parts.path.rstrip("/").endswith("send"):
                 digits = re.sub(r"\D", "", (parse_qs(parts.query).get("phone") or [""])[0])
-                if 10 <= len(digits) <= 15:
-                    clean = "https://wa.me/" + digits
-                    add("whatsapp", digits, clean)
+                normalized = _egypt_e164_digits(digits) or digits
+                if 10 <= len(normalized) <= 15:
+                    add("whatsapp", digits, "https://wa.me/" + normalized)
         except Exception:
             continue
 
@@ -213,15 +238,21 @@ def extract_contacts(description):
             value, digits = _phone_value(match.group(0))
             if not value:
                 continue
-            is_whatsapp = bool(re.search(r"whatsapp|whats\s*app|واتساب", line, re.I))
-            if is_whatsapp:
-                # A wa.me route requires a country prefix actually present in the ad.
-                if value.startswith("+"):
-                    add("whatsapp", digits, "https://wa.me/" + digits)
-                else:
-                    add("whatsapp", value, None)
+            extension = _EXTENSION.search(line[match.end():match.end() + 28])
+            if extension:
+                value += " " + extension.group(0).strip()
+                href = None
             else:
-                add("phone", value, "tel:" + value)
+                intl_digits = international_digits(value, digits)
+                href_value = None
+                if intl_digits and 10 <= len(intl_digits) <= 15:
+                    is_whatsapp = bool(re.search(r"whatsapp|whats\s*app|واتساب", line, re.I))
+                    href_value = ("https://wa.me/" + intl_digits) if is_whatsapp else ("tel:+" + intl_digits)
+                else:
+                    is_whatsapp = bool(re.search(r"whatsapp|whats\s*app|واتساب", line, re.I))
+                href = href_value
+            is_whatsapp = bool(re.search(r"whatsapp|whats\s*app|واتساب", line, re.I))
+            add("whatsapp" if is_whatsapp else "phone", value, href)
     return contacts
 
 

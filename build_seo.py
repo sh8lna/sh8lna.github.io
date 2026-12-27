@@ -201,8 +201,8 @@ def apply_block(j):
         if not label or not value: continue
         if kind=='email' and re.fullmatch(r'[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}',value,re.I):
             href='mailto:'+value
-        elif kind=='phone' and re.fullmatch(r'\+?\d{10,15}',value):
-            href='tel:'+value
+        elif kind=='phone' and re.fullmatch(r'tel:\+\d{10,15}',href):
+            pass
         elif kind=='whatsapp' and re.fullmatch(r'https://wa\.me/\d{10,15}',href):
             pass
         elif kind=='linkedin' and re.fullmatch(r'https://www\.linkedin\.com/(?:in|pub)/[A-Za-z0-9%._/-]+',href):
