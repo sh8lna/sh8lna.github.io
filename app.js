@@ -198,7 +198,7 @@
         '<div class="fld"><label for="fgov">المحافظة</label><select id="fgov">'+opts(g,state.gov,'كل المحافظات')+'</select></div>'+
         '<div class="fld"><label for="fcat">المجال</label><select id="fcat">'+opts(c,state.cat,'كل المجالات')+'</select></div>'+
         '<div class="fld"><label for="ftype">نوع الوظيفة</label><select id="ftype">'+opts(types,state.type,'الكل')+'</select></div>'+
-        (statedSalaryCount>=20?'<div class="fld salary-filter"><label>الراتب</label><label class="check-row" for="fsalary"><input id="fsalary" type="checkbox"'+(state.salaryStatedOnly?' checked':'')+'> وظائف مكتوب فيها راتب فقط</label><small>يعرض الوظائف اللي الإعلان نفسه ذكر فيها رقم راتب.</small></div>':'')+
+        (statedSalaryCount>=10?'<div class="fld salary-filter"><label>الراتب</label><label class="check-row" for="fsalary"><input id="fsalary" type="checkbox"'+(state.salaryStatedOnly?' checked':'')+'> وظائف مكتوب فيها راتب فقط</label><small>يعرض الوظائف اللي الإعلان نفسه ذكر فيها رقم راتب.</small></div>':'')+
         '<div class="fld"><label for="fdays">تاريخ النشر</label><select id="fdays"><option value="">كل التواريخ</option><option value="1"'+(state.days==='1'?' selected':'')+'>آخر 24 ساعة</option><option value="7"'+(state.days==='7'?' selected':'')+'>آخر 7 أيام</option><option value="30"'+(state.days==='30'?' selected':'')+'>آخر 30 يوم</option></select></div>'+
         '<button class="reset" id="freset">مسح كل الفلاتر</button>'+
       '</aside>'+
