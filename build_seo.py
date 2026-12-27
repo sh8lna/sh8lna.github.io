@@ -32,11 +32,11 @@ def dec(s):
     return v
 
 def fetch_jobs():
-    url=SB+'/rest/v1/jobs?select=id,title,title_ar,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url,description,description_ar,created_at&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000'
+    url=SB+'/rest/v1/jobs?select=id,title,title_ar,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url,description,description_ar,created_at,salary_min,salary_max,salary_currency,salary_period,salary_stated,application_contacts&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000'
     r=urllib.request.Request(url,headers={'apikey':KEY,'Authorization':'Bearer '+KEY})
     return json.loads(urllib.request.urlopen(r,timeout=60).read().decode())
 
-SNAPSHOT_FIELDS=('id','title','title_ar','company','governorate','city','category','employment_type','posted_at','expires_at','source','source_url','description','description_ar')
+SNAPSHOT_FIELDS=('id','title','title_ar','company','governorate','city','category','employment_type','posted_at','expires_at','source','source_url','description','description_ar','salary_min','salary_max','salary_currency','salary_period','salary_stated','application_contacts')
 
 def snapshot_jobs():
     """Canonical user-visible active-job fields for deciding whether a rebuild is needed."""
@@ -167,6 +167,60 @@ def listing_page(title,desc,h1,intro,rows,canonical,extra_head='',govs=(),cats=(
 {browse}
 </main>{footer([(x,s) for x,s,n in govs],[(x,s,l) for x,s,l,n in cats])}</body></html>"""
 
+def salary_label(j):
+    if not j.get('salary_stated') or j.get('salary_min') is None:
+        return ''
+    def fmt(value):
+        try:
+            number=float(value)
+            return format(int(number),',') if number.is_integer() else format(number,',.2f').rstrip('0').rstrip('.')
+        except (TypeError,ValueError):
+            return ''
+    low=fmt(j.get('salary_min'))
+    high=fmt(j.get('salary_max'))
+    if not low: return ''
+    amount=low if not high or low==high else low+'–'+high
+    currency=str(j.get('salary_currency') or '').strip()
+    if currency in ('$','€','£'):
+        amount=currency+amount
+    elif currency:
+        amount=currency+' '+amount
+    period={'hour':'للساعة','day':'لليوم','week':'للأسبوع','month':'للشهر','year':'للسنة'}.get(j.get('salary_period'))
+    return (amount+(' '+period if period else '')).strip()
+
+def apply_block(j):
+    contacts=j.get('application_contacts') or []
+    labels={'email':'قدّم بالإيميل','whatsapp':'كلّم على واتساب','phone':'اتصل على الرقم','linkedin':'تقديم على لينكد إن'}
+    parts=[]
+    for contact in contacts:
+        if not isinstance(contact,dict): continue
+        kind=contact.get('type')
+        value=str(contact.get('value') or '')
+        href=str(contact.get('href') or '')
+        label=labels.get(kind)
+        if not label or not value: continue
+        if kind=='email' and re.fullmatch(r'[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}',value,re.I):
+            href='mailto:'+value
+        elif kind=='phone' and re.fullmatch(r'\+?\d{10,15}',value):
+            href='tel:'+value
+        elif kind=='whatsapp' and re.fullmatch(r'https://wa\.me/\d{10,15}',href):
+            pass
+        elif kind=='linkedin' and re.fullmatch(r'https://www\.linkedin\.com/(?:in|pub)/[A-Za-z0-9%._/-]+',href):
+            pass
+        else:
+            href=''
+        display=esc(value)
+        if href:
+            ext=' target="_blank" rel="noopener noreferrer nofollow"' if kind in ('whatsapp','linkedin') else ''
+            parts.append('<a class="apply-btn" href="%s"%s>%s</a><span class="apply-detail" dir="auto">%s</span>'%(esc(href),ext,esc(label),display))
+        else:
+            parts.append('<span class="apply-contact-plain"><strong>%s:</strong> <bdi>%s</bdi></span>'%(esc(label),display))
+    source=safe_url(j.get('source_url'))
+    source_link='<a class="apply-source" href="%s" target="_blank" rel="noopener noreferrer nofollow">الإعلان الأصلي ↗</a>'%esc(source)
+    if parts:
+        return '<section class="apply-panel"><h2>طرق التقديم المذكورة في الإعلان</h2><div class="apply-links">%s</div><div class="apply-secondary">%s</div></section>'%(''.join(parts),source_link)
+    return '<section class="apply-panel"><h2>التقديم</h2><p>الإعلان ما ذكرش وسيلة تواصل مباشرة نقدر نعرضها هنا. استخدم الإعلان الأصلي.</p><div class="apply-secondary">%s</div></section>'%source_link
+
 def job_page(j):
     canonical=BASE+job_url(j)
     _en=dec(j.get('title') or '')
@@ -183,6 +237,11 @@ def job_page(j):
         "hiringOrganization":{"@type":"Organization","name":dec(j.get('company') or '')},
         "jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":dec(j.get('city') or j.get('governorate') or ''),"addressRegion":dec(j.get('governorate') or ''),"addressCountry":"EG"}},
         "url":canonical,"directApply":True}
+    if j.get('salary_stated') and j.get('salary_min') is not None and re.fullmatch(r'[A-Z]{3}',str(j.get('salary_currency') or '')):
+        unit={'hour':'HOUR','day':'DAY','week':'WEEK','month':'MONTH','year':'YEAR'}.get(j.get('salary_period'))
+        value={'@type':'QuantitativeValue','minValue':j.get('salary_min'),'maxValue':j.get('salary_max') or j.get('salary_min')}
+        if unit: value['unitText']=unit
+        ld['baseSalary']={'@type':'MonetaryAmount','currency':j['salary_currency'],'value':value}
     if exp: ld["validThrough"]=exp
     ld={k:v for k,v in ld.items() if v}
     chips=['<span class="chip gov">%s</span>'%esc(j['governorate'])]
@@ -199,10 +258,11 @@ def job_page(j):
 <nav class="crumbs small muted" aria-label="مسار"><a href="/">الرئيسية</a> / <a href="/jobs/{GOV_SLUG.get(j['governorate'],'')}/">وظائف {esc(j['governorate'])}</a> / <span>{esc(t_ar(j))}</span></nav>
 <div class="job-head" style="margin-top:12px"><div class="co-logo" aria-hidden="true">{esc(initials(j.get('company')))}</div><div><h1>{esc(t_ar(j))}</h1>{('<p class="job-title-en" dir="ltr">%s</p>'%esc(j.get('title'))) if (j.get('title') and j.get('title_ar') and j.get('title')!=j.get('title_ar')) else ''}<p class="job-company">{esc(j.get('company') or '')}{(' · '+esc(j['city'])) if j.get('city') else ''}</p></div></div>
 <div class="meta chips">{''.join(chips)}</div>
-<a class="apply-btn" href="{esc(safe_url(j.get('source_url')))}" target="_blank" rel="noopener nofollow">قدّم على الصفحة الأصلية ↗</a>
+{('<div class="salary-block"><strong>الراتب المعلن</strong><span>%s</span></div>'%esc(salary_label(j))) if salary_label(j) else ''}
+{apply_block(j)}
 <div class="desc">{desc_html}</div>
 {orig_html}
-<div class="note">المصدر: {esc(j.get('source') or 'مصدر عام')} · الوظيفة معروضة زي ما هي من المصدر، والتقديم بيتم على الصفحة الأصلية. لو الإعلان اتقفل، اللينك الأصلي هو المرجع.</div>
+<div class="note">المصدر: {esc(j.get('source') or 'مصدر عام')} · الإعلان الأصلي هو المرجع لو فيه اختلاف أو تحديث.</div>
 <a class="back-link" href="/#/jobs">← كل الوظايف</a>
 </div></main>{footer([],[])}</body></html>"""
 
@@ -249,7 +309,7 @@ def main():
     cats=[(c,CAT_SLUG[c][0],CAT_SLUG[c][1],len(by_cat[c])) for c in CAT_SLUG if by_cat.get(c)]
     # static list data for the SPA (fast, CDN-cached, no runtime DB dependency)
     import time as _t
-    slim=[{k:j.get(k) for k in ('id','title','title_ar','company','governorate','city','category','employment_type','posted_at','expires_at','source','source_url')} for j in jobs]
+    slim=[{k:j.get(k) for k in ('id','title','title_ar','company','governorate','city','category','employment_type','posted_at','expires_at','source','source_url','salary_min','salary_max','salary_currency','salary_period','salary_stated','application_contacts')} for j in jobs]
     write(os.path.join(ROOT,'data','jobs.json'), json.dumps({'generated':_t.strftime('%Y-%m-%dT%H:%M:%SZ'),'count':len(slim),'jobs':slim},ensure_ascii=False))
     urls=['/','/about/','/privacy/']
 
@@ -288,8 +348,8 @@ def main():
     write(os.path.join(ROOT,'categories','index.html'), cat_html)
     urls.append('/categories/')
     # about + privacy
-    write(os.path.join(ROOT,'about','index.html'),listing_page('عن شغلنا','شغلنا بيجمع وظايف حقيقية من مصادر عامة وينشرها بالعربي في مكان واحد، وكل وظيفة بلينك التقديم الأصلي.','عن شغلنا','شغلنا بيجمع وظايف حقيقية من مصادر عامة — صفحات الشركات ومواقع التوظيف — وينشرها في مكان واحد بالعربي. كل وظيفة ليها لينك للتقديم على الصفحة الأصلية، وإحنا مش بنستلم سير ذاتية.',[],BASE+'/about/',govs=govs,cats=cats))
-    write(os.path.join(ROOT,'privacy','index.html'),listing_page('سياسة الخصوصية — شغلنا','شغلنا مش بيطلب حساب ولا بيانات شخصية. الوظايف المحفوظة بتتخزن على جهازك، والتقديم بيتم على صفحة الشركة الأصلية.','سياسة الخصوصية','شغلنا مش بيطلب منك حساب ولا بيانات شخصية عشان تستخدم الموقع. الوظايف المحفوظة بتتخزن على جهازك انت (LocalStorage) ومش بتتبعت لنا. التقديم بيتم على صفحة الشركة الأصلية وسياسة خصوصيتهم هي اللي بتنطبق على بياناتك.',[],BASE+'/privacy/',govs=govs,cats=cats))
+    write(os.path.join(ROOT,'about','index.html'),listing_page('عن شغلنا','شغلنا بيجمع وظايف حقيقية من مصادر عامة وينشرها بالعربي في مكان واحد، وطرق التقديم اللي الإعلان ذكرها.','عن شغلنا','شغلنا بيجمع وظايف حقيقية من مصادر عامة — صفحات الشركات ومواقع التوظيف — وينشرها في مكان واحد بالعربي. كل وظيفة ليها وسائل التواصل اللي الإعلان ذكرها ورابط الإعلان الأصلي كاختيار إضافي، وإحنا مش بنستلم سير ذاتية.',[],BASE+'/about/',govs=govs,cats=cats))
+    write(os.path.join(ROOT,'privacy','index.html'),listing_page('سياسة الخصوصية — شغلنا','شغلنا مش بيطلب حساب ولا بيانات شخصية. الوظايف المحفوظة بتتخزن على جهازك، والتقديم يتم بوسيلة التواصل المذكورة أو الصفحة الأصلية.','سياسة الخصوصية','شغلنا مش بيطلب منك حساب ولا بيانات شخصية عشان تستخدم الموقع. الوظايف المحفوظة بتتخزن على جهازك انت (LocalStorage) ومش بتتبعت لنا. التقديم بيتم باستخدام وسيلة التواصل اللي الإعلان ذكرها أو عبر صفحة الشركة أو موقع التوظيف الأصلي، وسياسة الخصوصية بتاعتهم هي اللي بتنطبق على بياناتك.',[],BASE+'/privacy/',govs=govs,cats=cats))
     # sitemap + robots
     sm=['<?xml version="1.0" encoding="UTF-8"?>','<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     for u in urls: sm.append('  <url><loc>%s%s</loc></url>'%(BASE,u))

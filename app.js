@@ -5,7 +5,7 @@
   var KEY = 'sb_publishable_zo1RzDcldgsBGg8PeJc4hA_rUCBhFJt';
   var app = document.getElementById('app');
   var jobs = [];
-  var state = { q: '', company: '', gov: '', cat: '', type: '', days: '', sort: 'new' };
+  var state = { q: '', company: '', gov: '', cat: '', type: '', days: '', salaryStatedOnly: false, sort: 'new' };
   var SAVED = 'sh8lna_saved', VIEWED = 'sh8lna_viewed';
 
   function dec(s){var v=String(s==null?'':s);for(var i=0;i<3&&v.indexOf('&')!==-1;i++){var n=v.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#0?39;/g,"'").replace(/&apos;/g,"'").replace(/&nbsp;/g,' ');if(n===v)break;v=n;}return v;}
@@ -50,7 +50,7 @@
       var r=await fetch('data/jobs.json?v='+Date.now());
       if(r.ok){var d=await r.json();if(d&&d.jobs&&d.jobs.length)return d.jobs;}
     }catch(e){}
-    var url=SB+'/rest/v1/jobs?select=id,title,title_ar,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000';
+    var url=SB+'/rest/v1/jobs?select=id,title,title_ar,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url,salary_min,salary_max,salary_currency,salary_period,salary_stated,application_contacts&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000';
     var r2=await fetch(url,{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
     if(!r2.ok)throw new Error('HTTP '+r2.status);
     return r2.json();
@@ -67,6 +67,7 @@
       if(state.gov&&j.governorate!==state.gov)return false;
       if(state.cat&&j.category!==state.cat)return false;
       if(state.type&&j.employment_type!==state.type)return false;
+      if(state.salaryStatedOnly&&!(j.salary_stated&&j.salary_min!=null))return false;
       if(state.days&&daysAgo(j.posted_at)>Number(state.days))return false;
       if(co&&String(j.company||'').toLowerCase().indexOf(co)===-1)return false;
       if(q){var hay=[j.title,j.title_ar,j.company,j.city,j.category,j.employment_type,j.governorate].join(' ').toLowerCase();if(hay.indexOf(q)===-1)return false;}
@@ -103,7 +104,7 @@
     var g=counts('governorate'),c=counts('category');
     return '<section class="hero"><div class="wrap">'+
       '<h1>مستقبلك المهني يبدأ من هنا</h1>'+
-      '<p class="lead">اكتشف أحدث فرص العمل في جميع محافظات مصر — وكل وظيفة بلينك التقديم الأصلي.</p>'+
+      '<p class="lead">اكتشف أحدث فرص العمل في جميع محافظات مصر — وتفاصيل الإعلان وطرق التواصل اللي ذكرها.</p>'+
       '<div class="search-panel">'+
         '<div class="fld"><label for="sq">اسم الوظيفة</label><input id="sq" type="search" placeholder="مثال: محاسب، مهندس مدني" value="'+esc(state.q)+'"></div>'+
         '<div class="fld"><label for="sco">اسم الشركة</label><input id="sco" type="search" placeholder="مثال: Amazon" value="'+esc(state.company)+'"></div>'+
@@ -160,6 +161,7 @@
 
   function jobsView(){
     var f=filtered(),g=counts('governorate'),c=counts('category'),types=counts('employment_type');
+    var statedSalaryCount=jobs.filter(function(j){return j.salary_stated&&j.salary_min!=null;}).length;
     var opts=function(obj,cur,all){return '<option value="">'+all+'</option>'+sortedKeys(obj).map(function(k){return '<option'+(cur===k?' selected':'')+'>'+esc(k)+'</option>';}).join('');};
     app.innerHTML='<div class="wrap jobs-layout">'+
       '<aside class="filters"><h3>فلترة النتايج</h3>'+
@@ -168,6 +170,7 @@
         '<div class="fld"><label for="fgov">المحافظة</label><select id="fgov">'+opts(g,state.gov,'كل المحافظات')+'</select></div>'+
         '<div class="fld"><label for="fcat">المجال</label><select id="fcat">'+opts(c,state.cat,'كل المجالات')+'</select></div>'+
         '<div class="fld"><label for="ftype">نوع الوظيفة</label><select id="ftype">'+opts(types,state.type,'الكل')+'</select></div>'+
+        (statedSalaryCount>=20?'<div class="fld salary-filter"><label>الراتب</label><label class="check-row" for="fsalary"><input id="fsalary" type="checkbox"'+(state.salaryStatedOnly?' checked':'')+'> وظائف مكتوب فيها راتب فقط</label><small>يعرض الوظائف اللي الإعلان نفسه ذكر فيها رقم راتب.</small></div>':'')+
         '<div class="fld"><label for="fdays">تاريخ النشر</label><select id="fdays"><option value="">كل التواريخ</option><option value="1"'+(state.days==='1'?' selected':'')+'>آخر 24 ساعة</option><option value="7"'+(state.days==='7'?' selected':'')+'>آخر 7 أيام</option><option value="30"'+(state.days==='30'?' selected':'')+'>آخر 30 يوم</option></select></div>'+
         '<button class="reset" id="freset">مسح كل الفلاتر</button>'+
       '</aside>'+
@@ -179,29 +182,61 @@
     function sync(){
       state.q=$('fq').value;state.company=$('fco').value;state.gov=$('fgov').value;
       state.cat=$('fcat').value;state.type=$('ftype').value;state.days=$('fdays').value;
+      state.salaryStatedOnly=$('fsalary')?$('fsalary').checked:false;
       render();
     }
     var t;
     $('fq').addEventListener('input',function(){clearTimeout(t);t=setTimeout(sync,220);});
     $('fco').addEventListener('input',function(){clearTimeout(t);t=setTimeout(sync,220);});
-    ['fgov','fcat','ftype','fdays'].forEach(function(id){$(id).onchange=sync;});
+    ['fgov','fcat','ftype','fdays','fsalary'].forEach(function(id){var el=$(id);if(el)el.addEventListener('change',sync);});
     $('fsort').onchange=function(){state.sort=this.value;render();};
-    $('freset').onclick=function(){state={q:'',company:'',gov:'',cat:'',type:'',days:'',sort:'new'};render();};
-    if($('eReset'))$('eReset').onclick=function(){state={q:'',company:'',gov:'',cat:'',type:'',days:'',sort:'new'};render();};
+    $('freset').onclick=function(){state={q:'',company:'',gov:'',cat:'',type:'',days:'',salaryStatedOnly:false,sort:'new'};render();};
+    if($('eReset'))$('eReset').onclick=function(){state={q:'',company:'',gov:'',cat:'',type:'',days:'',salaryStatedOnly:false,sort:'new'};render();};
   }
 
   async function loadOne(id){
-    var u=SB+'/rest/v1/jobs?select=id,title,title_ar,description,description_ar&id=eq.'+encodeURIComponent(id)+'&limit=1';
+    var u=SB+'/rest/v1/jobs?select=id,title,title_ar,description,description_ar,salary_min,salary_max,salary_currency,salary_period,salary_stated,application_contacts&id=eq.'+encodeURIComponent(id)+'&limit=1';
     var r=await fetch(u,{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
     if(!r.ok)return null;
     var a=await r.json();return a[0]||null;
+  }
+
+  function salaryLabel(j){
+    if(!j||!j.salary_stated||j.salary_min==null)return '';
+    function fmt(v){var n=Number(v);if(!isFinite(n))return '';return n.toLocaleString('en-US',{maximumFractionDigits:2});}
+    var low=fmt(j.salary_min),high=fmt(j.salary_max);
+    if(!low)return '';
+    var amount=(!high||low===high)?low:low+'–'+high;
+    var currency=String(j.salary_currency||'').trim();
+    if(currency==='$'||currency==='€'||currency==='£')amount=currency+amount;
+    else if(currency)amount=currency+' '+amount;
+    var period={hour:'للساعة',day:'لليوم',week:'للأسبوع',month:'للشهر',year:'للسنة'}[j.salary_period]||'';
+    return amount+(period?' '+period:'');
+  }
+  function applyBlock(j){
+    var contacts=Array.isArray(j.application_contacts)?j.application_contacts:[];
+    var labels={email:'قدّم بالإيميل',whatsapp:'كلّم على واتساب',phone:'اتصل على الرقم',linkedin:'تقديم على لينكد إن'};
+    var items=contacts.map(function(c){
+      if(!c||typeof c!=='object')return '';
+      var kind=c.type,value=String(c.value||''),href='';
+      if(kind==='email'&&/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(value))href='mailto:'+value;
+      else if(kind==='phone'&&/^\+?\d{10,15}$/.test(value))href='tel:'+value;
+      else if(kind==='whatsapp'&&/^https:\/\/wa\.me\/\d{10,15}$/.test(String(c.href||'')))href=c.href;
+      else if(kind==='linkedin'&&/^https:\/\/www\.linkedin\.com\/(?:in|pub)\/[A-Za-z0-9%._/-]+$/.test(String(c.href||'')))href=c.href;
+      if(!labels[kind]||!value)return '';
+      if(href){var ext=(kind==='whatsapp'||kind==='linkedin')?' target="_blank" rel="noopener noreferrer nofollow"':'';return '<div class="apply-item"><a class="apply-btn" href="'+esc(href)+'"'+ext+'>'+labels[kind]+'</a><span class="apply-detail" dir="auto">'+esc(value)+'</span></div>';}
+      return '<div class="apply-contact-plain"><strong>'+labels[kind]+':</strong> <bdi>'+esc(value)+'</bdi></div>';
+    }).filter(Boolean).join('');
+    var source='<a class="apply-source" href="'+esc(safeUrl(j.source_url))+'" target="_blank" rel="noopener noreferrer nofollow">الإعلان الأصلي ↗</a>';
+    if(items)return '<section class="apply-panel"><h2>طرق التقديم المذكورة في الإعلان</h2><div class="apply-links">'+items+'</div><div class="apply-secondary">'+source+'</div></section>';
+    return '<section class="apply-panel"><h2>التقديم</h2><p>الإعلان ما ذكرش وسيلة تواصل مباشرة نقدر نعرضها هنا. استخدم الإعلان الأصلي.</p><div class="apply-secondary">'+source+'</div></section>';
   }
 
   async function detailView(id){
     var j=null;for(var i=0;i<jobs.length;i++)if(String(jobs[i].id)===String(id))j=jobs[i];
     if(!j){app.innerHTML='<div class="detail-wrap"><div class="detail"><h1>الوظيفة مش موجودة</h1><p class="small muted">يمكن الوظيفة اتشالت أو اللينك قديم.</p><a class="back-link" href="#/jobs">رجوع للوظايف</a></div></div>';return;}
     pushViewed(j.id);
-    if(!j.description){var extra=await loadOne(id);if(extra){j.description=extra.description;j.description_ar=extra.description_ar;j.title_ar=j.title_ar||extra.title_ar;}}
+    if(!j.description){var extra=await loadOne(id);if(extra){j.description=extra.description;j.description_ar=extra.description_ar;j.title_ar=j.title_ar||extra.title_ar;j.salary_min=extra.salary_min;j.salary_max=extra.salary_max;j.salary_currency=extra.salary_currency;j.salary_period=extra.salary_period;j.salary_stated=extra.salary_stated;j.application_contacts=extra.application_contacts;}}
     document.title=tAr(j)+' — '+(j.company||'شغلنا');
     var saved=isSaved(j.id);
     app.innerHTML='<div class="detail-wrap"><div class="detail">'+
@@ -214,13 +249,13 @@
         (j.posted_at?'<span class="chip">نُشرت '+esc(arDate(j.posted_at))+'</span>':'')+
         (j.expires_at?'<span class="chip">آخر ميعاد '+esc(arDate(j.expires_at))+'</span>':'')+
       '</div>'+
-      '<a class="apply-btn" href="'+esc(safeUrl(j.source_url))+'" target="_blank" rel="noopener nofollow">قدّم على الصفحة الأصلية ↗</a>'+
+      (salaryLabel(j)?'<div class="salary-block"><strong>الراتب المعلن</strong><span>'+esc(salaryLabel(j))+'</span></div>':'')+applyBlock(j)+
       '<div class="detail-actions"><button class="icon-btn'+(saved?' on':'')+'" data-save="'+esc(j.id)+'">'+(saved?'محفوظة':'حفظ الوظيفة')+'</button>'+
         '<button class="icon-btn" data-share="'+esc(j.id)+'">مشاركة</button>'+
         '<button class="icon-btn" data-copy="'+esc(j.id)+'">نسخ الرابط</button></div>'+
       '<div class="desc">'+esc(dAr(j)||'التفاصيل الكاملة على صفحة الوظيفة الأصلية.')+'</div>'+
       ((j.title_ar&&j.description)?'<details class="orig"><summary>النص الأصلي (إنجليزي)</summary><div class="desc" dir="ltr">'+esc(j.title)+'<br><br>'+esc(j.description)+'</div></details>':'')+
-      '<div class="note">المصدر: '+esc(j.source||'مصدر عام')+' · الوظيفة معروضة زي ما هي من المصدر، والتقديم بيتم على الصفحة الأصلية. لو الإعلان اتقفل، اللينك الأصلي هو المرجع.</div>'+
+      '<div class="note">المصدر: '+esc(j.source||'مصدر عام')+' · الإعلان الأصلي هو المرجع لو فيه اختلاف أو تحديث.</div>'+
       '<a class="back-link" href="#/jobs">← رجوع للوظايف</a>'+
     '</div></div>';
   }
@@ -236,7 +271,7 @@
     document.title='عن شغلنا';
     app.innerHTML='<div class="detail-wrap"><div class="detail"><h1>عن شغلنا</h1>'+
       '<p>شغلنا منصة وظايف مصرية بتجمع إعلانات حقيقية من مصادر عامة — صفحات الوظايف في مواقع الشركات، ومواقع التوظيف المعروفة — وبتنشرها في مكان واحد بالعربي، مفلترة بالمحافظة والمجال.</p>'+
-      '<p>كل وظيفة هنا ليها لينك للتقديم على الصفحة الأصلية. إحنا مش بنستلم سير ذاتية، ومش بناخد بيانات من المتقدمين، ومش بنطلب منك تسجّل عشان تشوف الوظايف.</p>'+
+      '<p>كل وظيفة هنا ليها تفاصيلها ووسيلة التواصل اللي الإعلان ذكرها، ورابط الإعلان الأصلي كاختيار إضافي. إحنا مش بنستلم سير ذاتية، ومش بناخد بيانات من المتقدمين، ومش بنطلب منك تسجّل عشان تشوف الوظايف.</p>'+
       '<p>مفيش وظيفة مكتوبة بإيدينا: اللي مش موجود في مصدر حقيقي مش بيتنشر. ولو لقيت إعلان اتقفل أو فيه معلومة غلط، اللينك الأصلي هو المرجع.</p>'+
       '<a class="back-link" href="#/">← الرئيسية</a></div></div>';
   }
@@ -246,7 +281,7 @@
     app.innerHTML='<div class="detail-wrap"><div class="detail"><h1>سياسة الخصوصية</h1>'+
       '<p>شغلنا مش بيطلب منك حساب ولا بيانات شخصية عشان تستخدم الموقع. مفيش نماذج تسجيل ولا رفع سيرة ذاتية.</p>'+
       '<p><strong>الوظايف المحفوظة</strong> بتتخزن على جهازك انت (LocalStorage) ومش بتتبعت لنا. لو مسحت بيانات المتصفح، بتمسح معاها.</p>'+
-      '<p><strong>التقديم</strong> بيتم على صفحة الشركة أو موقع التوظيف الأصلي، وسياسة الخصوصية بتاعتهم هي اللي بتنطبق على بياناتك.</p>'+
+      '<p><strong>التقديم</strong> بيتم باستخدام وسيلة التواصل اللي الإعلان ذكرها أو عبر صفحة الشركة أو موقع التوظيف الأصلي. سياسة الخصوصية بتاعتهم هي اللي بتنطبق على بياناتك.</p>'+
       '<p><strong>قياس الزيارات</strong>: الموقع مستضاف على GitHub Pages، ومفيش عندنا تتبّع شخصي ولا إعلانات.</p>'+
       '<a class="back-link" href="#/">← الرئيسية</a></div></div>';
   }

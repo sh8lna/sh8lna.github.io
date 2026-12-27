@@ -1,6 +1,7 @@
 import json, re, os, urllib.request, datetime
 from creds import cred
 from location_guard import description_block_reason
+from job_metadata import extract_job_metadata
 DATA = os.environ.get('SH8LNA_DATA', '/tmp')
 
 SK = cred('SUPABASE_SERVICE_KEY')
@@ -177,6 +178,7 @@ for _filename, _default_source in _new_source_feeds:
             'employment_type': emp_type(j.get('employment_type')), 'description': None,
             'source': j.get('source') or _default_source, 'source_url': j['url'],
             'posted_at': j.get('posted'), 'expires_at': j.get('expires'),
+            'metadata': j.get('metadata'),
         })
 
 _enr_path = os.path.join(DATA, 'enriched.json')
@@ -232,6 +234,47 @@ def upsert(batch):
     with urllib.request.urlopen(req, timeout=60) as f:
         return f.status
 
+
+def sync_job_metadata(metadata_by_id):
+    """Keep extracted fields current without changing stored descriptions."""
+    if not metadata_by_id:
+        return 0
+    req = urllib.request.Request(
+        SB + '/rest/v1/jobs?select=external_id,salary_min,salary_max,salary_currency,salary_period,salary_text,salary_stated,application_contacts&limit=1000',
+        headers={'apikey': SK, 'Authorization': 'Bearer ' + SK})
+    with urllib.request.urlopen(req, timeout=60) as f:
+        existing = {r['external_id']: r for r in json.loads(f.read().decode('utf-8'))}
+    changed = 0
+    fields = ('salary_min', 'salary_max', 'salary_currency', 'salary_period', 'salary_text', 'salary_stated', 'application_contacts')
+    from urllib.parse import quote
+    for eid, metadata in metadata_by_id.items():
+        if not eid or eid not in existing:
+            continue
+        metadata = {k: metadata.get(k) for k in fields}
+        current = existing[eid]
+        if all(current.get(k) == metadata.get(k) for k in fields):
+            continue
+        patch = urllib.request.Request(
+            SB + '/rest/v1/jobs?external_id=eq.' + quote(str(eid), safe=''),
+            data=json.dumps(metadata, ensure_ascii=False).encode('utf-8'),
+            headers={'apikey': SK, 'Authorization': 'Bearer ' + SK, 'Content-Type': 'application/json',
+                     'Prefer': 'return=minimal'},
+            method='PATCH')
+        with urllib.request.urlopen(patch, timeout=30) as f:
+            if f.status not in (200, 204):
+                raise RuntimeError('metadata patch returned HTTP ' + str(f.status))
+        changed += 1
+    return changed
+
+metadata_by_id = {}
+for row in rows:
+    eid = row.get('external_id')
+    if not eid:
+        continue
+    if row.get('description'):
+        metadata_by_id[eid] = extract_job_metadata(row.get('description'))
+    elif isinstance(row.get('metadata'), dict):
+        metadata_by_id[eid] = row['metadata']
 rows=[{k: dec(v) for k, v in r.items()} for r in rows]
 KEYS=['external_id','title','company','governorate','city','category','employment_type','description','source','source_url','posted_at','expires_at']
 rows=[{k: r.get(k) for k in KEYS} for r in rows]
@@ -242,6 +285,11 @@ for i in range(0, len(rows), 50):
         print('batch', i, 'status', st)
     except Exception as e:
         print('batch', i, 'ERR', e, getattr(e, 'read', lambda: b'')()[:300])
+try:
+    changed_metadata = sync_job_metadata(metadata_by_id)
+    print('salary/contact metadata rows updated', changed_metadata)
+except Exception as e:
+    print('salary/contact metadata sync skipped:', str(e)[:200])
 
 import collections
 print(collections.Counter(r['governorate'] for r in rows).most_common())

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Collect up to ten Egypt-verified Marriott careers postings per pass.
 
-The location and Apply link are taken from each public job detail page. Only
-job fields needed by Shoghlna are emitted; descriptions are never saved.
+The location and Apply link are taken from each public job detail page. Salary
+and contact fields may be extracted transiently from JobPosting metadata; the
+description itself is never saved.
 """
 import json
 import os
 import re
+import sys
 import time
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, unquote, urljoin, urlparse
@@ -20,6 +22,10 @@ LIST_URL = (
 )
 LIMIT = max(1, min(20, int(os.environ.get('MARRIOTT_MAX_JOBS', '10'))))
 UA = 'Mozilla/5.0 (compatible; ShoghlnaJobCollector/1.0)'
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from job_metadata import extract_job_metadata
+from mustakbil import decode_objects
 VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'}
 
 
@@ -148,6 +154,13 @@ def main():
         if not match:
             continue
         external_id = 'marriott-' + match.group(1)
+        metadata = extract_job_metadata('')
+        try:
+            structured = next((obj for obj in decode_objects(detail_html) if 'JobPosting' in ({obj.get('@type')} if isinstance(obj.get('@type'), str) else set(obj.get('@type') or []))), None)
+            if structured:
+                metadata = extract_job_metadata(structured.get('description'))
+        except Exception:
+            pass
         rows.append({
             'external_id': external_id,
             'title': title,
@@ -158,6 +171,7 @@ def main():
             # Preserve Marriott's original Apply button destination.
             'url': apply_link,
             'posted': None,
+            'metadata': metadata,
         })
         if index + 1 < min(LIMIT, len(cards)):
             time.sleep(0.25)

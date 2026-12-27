@@ -2,11 +2,12 @@
 """Collect a bounded batch of Egypt-based Mustakbil JobPosting records.
 
 Only structured fields needed by Shoghlna are emitted. The source description
-is parsed nowhere and is never written to the transient feed.
+is inspected transiently for salary/contact fields, then discarded.
 """
 import json
 import os
 import re
+import sys
 import time
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
@@ -17,6 +18,8 @@ OUT = os.path.join(DATA, 'mustakbil_jobs.json')
 LIST_URL = 'https://eg.mustakbil.com/jobs/egypt'
 LIMIT = max(1, min(20, int(os.environ.get('MUSTAKBIL_MAX_JOBS', '10'))))
 UA = 'Mozilla/5.0 (compatible; ShoghlnaJobCollector/1.0)'
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from job_metadata import extract_job_metadata
 
 
 class JsonLdParser(HTMLParser):
@@ -124,7 +127,9 @@ def main():
         posting = next((obj for obj in decode_objects(page_html) if 'JobPosting' in types_of(obj)), None)
         if not posting:
             continue
-        # Drop the source description immediately; it is neither used nor saved.
+        metadata = extract_job_metadata(posting.get('description'))
+        # Drop the source description after extracting only explicit salary and
+        # contact fields; the description is never written to the feed.
         posting.pop('description', None)
 
         job_locations = posting.get('jobLocation') or []
@@ -179,6 +184,7 @@ def main():
             'url': canonical,
             'posted': posting.get('datePosted'),
             'expires': posting.get('validThrough'),
+            'metadata': metadata,
         })
         if index + 1 < min(LIMIT, len(listing_urls)):
             time.sleep(0.25)
