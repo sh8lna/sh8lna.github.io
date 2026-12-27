@@ -7,10 +7,38 @@
   var jobs = [];
   var state = { q: '', company: '', gov: '', cat: '', type: '', days: '', salaryStatedOnly: false, sort: 'new' };
   var SAVED = 'sh8lna_saved', VIEWED = 'sh8lna_viewed';
+  var SITE_CONTACT = 'zayed9540@gmail.com';
 
   function dec(s){var v=String(s==null?'':s);for(var i=0;i<3&&v.indexOf('&')!==-1;i++){var n=v.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#0?39;/g,"'").replace(/&apos;/g,"'").replace(/&nbsp;/g,' ');if(n===v)break;v=n;}return v;}
   function esc(s){return dec(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function safeUrl(u){var s=String(u==null?'':u).trim();return /^https?:\/\//i.test(s)?s:'#';}
+  function cairoToday(){
+    try{
+      var p={};new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).forEach(function(x){if(x.type!=='literal')p[x.type]=x.value;});
+      return p.year+'-'+p.month+'-'+p.day;
+    }catch(e){return new Date().toISOString().slice(0,10);}
+  }
+  function isUnexpired(j){var d=String(j&&j.expires_at||'').slice(0,10);return !/^\d{4}-\d{2}-\d{2}$/.test(d)||d>=cairoToday();}
+  function jobPageUrl(j){
+    var p=String(j&&j.job_page_url||'');
+    if(/^\/job\/[A-Za-z0-9-]+\/$/.test(p))return location.origin+p;
+    var title=dec(j&&j.title||'').normalize('NFKD').replace(/[^A-Za-z0-9\s-]/g,' ').trim().toLowerCase().replace(/\s+/g,'-').slice(0,60).replace(/-+$/,'')||'job';
+    return location.origin+'/job/'+title+'-'+String(j&&j.id||'').slice(0,8)+'/';
+  }
+  function reportHref(j){
+    var title=tAr(j),governorate=String(j.governorate||'مصر'),source=safeUrl(j.source_url);
+    var subject='بلاغ عن إعلان وظيفة: '+title+' - '+governorate;
+    var lines=['الوظيفة: '+title,'الشركة: '+String(j.company||''),'المحافظة: '+governorate,'رابط الوظيفة على شغلنا: '+jobPageUrl(j)];
+    if(source!=='#')lines.push('رابط الإعلان الأصلي: '+source);
+    lines.push('','تفاصيل البلاغ:');
+    return 'mailto:'+SITE_CONTACT+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(lines.join('\n'));
+  }
+  function jobSafetyBlock(j){return '<aside class="job-safety" aria-label="تنبيه من دفع الرسوم"><p><strong>ما تدفعش أي فلوس مقابل التقديم أو التعيين.</strong> لو الإعلان طلب منك رسوم، بلّغنا.</p><a class="report-link" href="'+esc(reportHref(j))+'">بلّغ عن الإعلان</a></aside>';}
+  function relatedBlogBlock(j){
+    var title=String(j.related_blog_title||''),url=String(j.related_blog_url||'');
+    if(!title||!/^https:\/\/sh8lna\.blogspot\.com\//.test(url))return '';
+    return '<aside class="related-blog"><span>دليل مرتبط من المدونة</span><a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(title)+'</a></aside>';
+  }
   function $(id){return document.getElementById(id);}
   function ls(k){try{return JSON.parse(localStorage.getItem(k)||'[]');}catch(e){return [];}}
   function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
@@ -48,12 +76,12 @@
   async function loadJobs(){
     try{
       var r=await fetch('data/jobs.json?v='+Date.now());
-      if(r.ok){var d=await r.json();if(d&&d.jobs&&d.jobs.length)return d.jobs;}
+      if(r.ok){var d=await r.json();if(d&&d.jobs&&d.jobs.length)return d.jobs.filter(isUnexpired);}
     }catch(e){}
     var url=SB+'/rest/v1/jobs?select=id,title,title_ar,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url,salary_min,salary_max,salary_currency,salary_period,salary_stated,application_contacts&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000';
     var r2=await fetch(url,{headers:{apikey:KEY,Authorization:'Bearer '+KEY}});
     if(!r2.ok)throw new Error('HTTP '+r2.status);
-    return r2.json();
+    return (await r2.json()).filter(isUnexpired);
   }
 
   function tAr(j){return dec(j.title_ar||j.title||'');}
@@ -249,12 +277,13 @@
         (j.posted_at?'<span class="chip">نُشرت '+esc(arDate(j.posted_at))+'</span>':'')+
         (j.expires_at?'<span class="chip">آخر ميعاد '+esc(arDate(j.expires_at))+'</span>':'')+
       '</div>'+
-      (salaryLabel(j)?'<div class="salary-block"><strong>الراتب المعلن</strong><span>'+esc(salaryLabel(j))+'</span></div>':'')+applyBlock(j)+
+      (salaryLabel(j)?'<div class="salary-block"><strong>الراتب المعلن</strong><span>'+esc(salaryLabel(j))+'</span></div>':'')+jobSafetyBlock(j)+applyBlock(j)+
       '<div class="detail-actions"><button class="icon-btn'+(saved?' on':'')+'" data-save="'+esc(j.id)+'">'+(saved?'محفوظة':'حفظ الوظيفة')+'</button>'+
         '<button class="icon-btn" data-share="'+esc(j.id)+'">مشاركة</button>'+
         '<button class="icon-btn" data-copy="'+esc(j.id)+'">نسخ الرابط</button></div>'+
       '<div class="desc">'+esc(dAr(j)||'التفاصيل الكاملة على صفحة الوظيفة الأصلية.')+'</div>'+
       ((j.title_ar&&j.description)?'<details class="orig"><summary>النص الأصلي (إنجليزي)</summary><div class="desc" dir="ltr">'+esc(j.title)+'<br><br>'+esc(j.description)+'</div></details>':'')+
+      relatedBlogBlock(j)+
       '<div class="note">المصدر: '+esc(j.source||'مصدر عام')+' · الإعلان الأصلي هو المرجع لو فيه اختلاف أو تحديث.</div>'+
       '<a class="back-link" href="#/jobs">← رجوع للوظايف</a>'+
     '</div></div>';

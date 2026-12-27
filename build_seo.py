@@ -1,9 +1,10 @@
-import json, os, re, urllib.request, html, datetime, unicodedata, sys
+import json, os, re, urllib.request, html, datetime, unicodedata, sys, urllib.parse, zoneinfo
 
 SB='https://ulixfegclxrfyqznfxsg.supabase.co'
 KEY='sb_publishable_zo1RzDcldgsBGg8PeJc4hA_rUCBhFJt'
 ROOT=os.path.dirname(os.path.abspath(__file__))
 BASE='https://sh8lna.github.io'
+CONTACT_EMAIL='zayed9540@gmail.com'
 
 GOV_SLUG={'القاهرة':'cairo','الجيزة':'giza','الإسكندرية':'alexandria','القليوبية':'qalyubia','الشرقية':'sharqia','الدقهلية':'dakahlia','الغربية':'gharbia','المنوفية':'monufia','البحيرة':'beheira','كفر الشيخ':'kafr-elsheikh','دمياط':'damietta','بورسعيد':'portsaid','الإسماعيلية':'ismailia','السويس':'suez','شمال سيناء':'north-sinai','جنوب سيناء':'south-sinai','بني سويف':'beni-suef','الفيوم':'fayoum','المنيا':'minya','أسيوط':'asyut','سوهاج':'sohag','قنا':'qena','الأقصر':'luxor','أسوان':'aswan','البحر الأحمر':'red-sea','الوادي الجديد':'new-valley','مطروح':'matrouh'}
 CAT_SLUG={'مساحة':('surveying','وظائف مساحة'),'أمن وحراسة':('security','وظائف أمن وحراسة'),'تقنية معلومات وهندسة برمجيات':('it','وظائف تقنية المعلومات والبرمجة'),'إدارة ومكتبية':('admin','وظائف إدارية ومكتبية'),'وظائف أخرى':('other','وظائف متنوعة'),'مبيعات':('sales','وظائف مبيعات'),'هندسة وصناعة':('engineering','وظائف هندسية وصناعية'),'لوجستيات ومخازن':('logistics','وظائف لوجستيات ومخازن'),'مالية ومحاسبة':('accounting','وظائف محاسبة ومالية'),'موارد بشرية وتوظيف':('hr','وظائف موارد بشرية'),'خدمة عملاء ودعم':('customer-service','وظائف خدمة عملاء ودعم'),'تعليم وتدريب':('education','وظائف تعليم وتدريب'),'تسويق وتصميم':('marketing','وظائف تسويق وتصميم'),'صحة':('healthcare','وظائف صحية وطبية'),'ضيافة وسياحة':('hospitality','وظائف ضيافة وسياحة'),'قانونية':('legal','وظائف قانونية')}
@@ -44,11 +45,24 @@ def snapshot_jobs():
     snapshot=[{k:row.get(k) for k in SNAPSHOT_FIELDS} for row in rows]
     return sorted(snapshot,key=lambda row:str(row.get('id') or ''))
 
+def cairo_today():
+    return datetime.datetime.now(zoneinfo.ZoneInfo('Africa/Cairo')).date()
+
+def is_unexpired(j, today=None):
+    raw=str(j.get('expires_at') or '').strip()
+    if not raw:
+        return True
+    try:
+        expiry=datetime.date.fromisoformat(raw[:10])
+    except (TypeError, ValueError):
+        return True
+    return expiry >= (today or cairo_today())
+
 def ar_date(d):
     if not d: return ''
     try: dt=datetime.date.fromisoformat(d[:10])
     except Exception: return d
-    diff=(datetime.date.today()-dt).days
+    diff=(cairo_today()-dt).days
     if diff<=0: return 'النهاردة'
     if diff==1: return 'امبارح'
     if diff<7: return 'قبل %d أيام'%diff
@@ -64,6 +78,21 @@ def slugify(t):
 def job_url(j):
     s=slugify(j.get('title')) or 'job'
     return '/job/%s-%s/'%(s,str(j['id'])[:8])
+
+def report_mailto(j):
+    title=t_ar(j)
+    governorate=dec(j.get('governorate') or 'مصر')
+    page=BASE+job_url(j)
+    source=safe_url(j.get('source_url'))
+    subject='بلاغ عن إعلان وظيفة: %s - %s'%(title,governorate)
+    body='الوظيفة: %s\nالشركة: %s\nالمحافظة: %s\nرابط الوظيفة على شغلنا: %s'%(title,dec(j.get('company') or ''),governorate,page)
+    if source!='#':
+        body+='\nرابط الإعلان الأصلي: '+source
+    body+='\n\nتفاصيل البلاغ:\n'
+    return 'mailto:%s?subject=%s&body=%s'%(CONTACT_EMAIL,urllib.parse.quote(subject,safe=''),urllib.parse.quote(body,safe=''))
+
+def job_safety_block(j):
+    return '<aside class="job-safety" aria-label="تنبيه من دفع الرسوم"><p><strong>ما تدفعش أي فلوس مقابل التقديم أو التعيين.</strong> لو الإعلان طلب منك رسوم، بلّغنا.</p><a class="report-link" href="%s">بلّغ عن الإعلان</a></aside>'%esc(report_mailto(j))
 
 def initials(name):
     n=dec(name).strip()
@@ -121,6 +150,54 @@ def blog_posts(limit=6):
         pass
     return [(t, BLOG+p) for t,p in _BLOG_FALLBACK[:limit]]
 
+def related_blog_post(j, posts):
+    category=dec(j.get('category') or '').lower()
+    governorate=dec(j.get('governorate') or '').lower()
+    job_text=' '.join(dec(j.get(k) or '') for k in ('title','title_ar','description','description_ar')).lower()
+    if 'عن بعد' in job_text or 'remote' in job_text:
+        patterns=[('العمل عن بعد','remote work')]
+    elif governorate=='الإسكندرية':
+        patterns=[('الإسكندرية','alexandria')]
+    elif category=='خدمة عملاء ودعم':
+        patterns=[('خدمة العملاء','call center')]
+    elif category=='لوجستيات ومخازن':
+        patterns=[('اللوجستيات','logistics')]
+    elif category=='مالية ومحاسبة':
+        patterns=[('المحاسبة','accounting')]
+    elif category=='مبيعات':
+        patterns=[('المبيعات','sales')]
+    elif category=='مساحة':
+        patterns=[('المساحة','surveying')]
+    elif category=='تقنية معلومات وهندسة برمجيات':
+        patterns=[('لينكد إن','linkedin profile')]
+    elif category=='هندسة وصناعة' and any(x in job_text for x in ('construction','إنشاءات','مدني','civil')):
+        patterns=[('الإنشاءات','construction jobs')]
+    elif category=='هندسة وصناعة' and any(x in job_text for x in ('technician','فني','صيانة','maintenance','mechanic')):
+        patterns=[('التخصصات الفنية','technical cv')]
+    elif category=='إدارة ومكتبية' and any(x in job_text for x in ('junior','entry level','حديث التخرج','خريج')):
+        patterns=[('أول شغل بعد التخرج','first job')]
+    else:
+        patterns=[]
+    patterns.append(('قريب من محافظتك','near your governorate'))
+    for terms in patterns:
+        for title,url in posts:
+            parsed=urllib.parse.urlparse(str(url))
+            if parsed.scheme!='https' or parsed.hostname!='sh8lna.blogspot.com':
+                continue
+            lowered=dec(title).lower()
+            if any(term in lowered for term in terms):
+                return {'title':title,'url':url}
+    return None
+
+def related_blog_block(article):
+    if not article:
+        return ''
+    url=str(article.get('url') or '')
+    parsed=urllib.parse.urlparse(url)
+    if parsed.scheme!='https' or parsed.hostname!='sh8lna.blogspot.com':
+        return ''
+    return '<aside class="related-blog"><span>دليل مرتبط من المدونة</span><a href="%s" target="_blank" rel="noopener noreferrer">%s</a></aside>'%(esc(url),esc(article.get('title') or ''))
+
 def nav(active=''):
     def cls(k): return 'nav-link active' if active==k else 'nav-link'
     return f"""<header class="site-header"><div class="wrap header-inner">
@@ -132,17 +209,17 @@ def footer(govs,cats):
     g=''.join('<a href="/jobs/%s/">وظائف %s</a>'%(s,esc(x)) for x,s in govs[:10])
     c=''.join('<a href="/jobs/%s/">%s</a>'%(s,esc(l)) for x,s,l in cats)
     return f"""<footer class="site-footer"><div class="wrap footer-grid">
-<div class="footer-col"><div class="footer-brand"><img class="logo-img small" src="/assets/logo.svg" alt="" width="30" height="30"><span class="brand-name">شغلنا</span></div><p class="small">منصة وظايف مصرية بتجمع إعلانات حقيقية من مصادر عامة، وكل وظيفة بلينك التقديم الأصلي.</p></div>
+<div class="footer-col"><div class="footer-brand"><img class="logo-img small" src="/assets/logo.svg" alt="" width="30" height="30"><span class="brand-name">شغلنا</span></div><p class="small">منصة وظايف مصرية بتجمع إعلانات حقيقية من مصادر عامة، وكل وظيفة بلينك التقديم الأصلي.</p><p class="small footer-contact"><a href="mailto:{CONTACT_EMAIL}">تواصل: {CONTACT_EMAIL}</a></p></div>
 <div class="footer-col"><h4>الموقع</h4><a href="/">الرئيسية</a><a href="/#/jobs">كل الوظايف</a><a href="/#/saved">المحفوظة</a><a href="/about/">عن شغلنا</a><a href="/privacy/">سياسة الخصوصية</a></div>
 <div class="footer-col"><h4>تصفّح</h4><div class="footer-links-mini">{c}</div></div>
 <div class="footer-col"><h4>المحافظات</h4><div class="footer-links-mini">{g}</div></div></div>
 <div class="wrap footer-blog"><h4>من المدونة</h4><div class="footer-blog-links">{''.join('<a href="%s">%s</a>'%(u,esc(t)) for t,u in blog_posts(6))}</div></div>
-<div class="wrap footer-bottom"><p class="small muted">© {datetime.date.today().year} شغلنا — كل الوظايف ملك أصحابها، واللينكات بتودّي على المصدر الأصلي.</p></div></footer>"""
+<div class="wrap footer-bottom"><p class="small muted">© {cairo_today().year} شغلنا — كل الوظايف ملك أصحابها، واللينكات بتودّي على المصدر الأصلي.</p></div></footer>"""
 
 def card(j):
     fresh=''
     try:
-        if j.get('posted_at') and (datetime.date.today()-datetime.date.fromisoformat(j['posted_at'][:10])).days<=3: fresh='<span class="badge-new">جديد</span>'
+        if j.get('posted_at') and (cairo_today()-datetime.date.fromisoformat(j['posted_at'][:10])).days<=3: fresh='<span class="badge-new">جديد</span>'
     except Exception: pass
     chips=[fresh,'<span class="chip gov">%s</span>'%esc(j['governorate'])]
     if j.get('category'): chips.append('<span class="chip">%s</span>'%esc(j['category']))
@@ -221,7 +298,7 @@ def apply_block(j):
         return '<section class="apply-panel"><h2>طرق التقديم المذكورة في الإعلان</h2><div class="apply-links">%s</div><div class="apply-secondary">%s</div></section>'%(''.join(parts),source_link)
     return '<section class="apply-panel"><h2>التقديم</h2><p>الإعلان ما ذكرش وسيلة تواصل مباشرة نقدر نعرضها هنا. استخدم الإعلان الأصلي.</p><div class="apply-secondary">%s</div></section>'%source_link
 
-def job_page(j):
+def job_page(j, related_article=None, govs=(), cats=()):
     canonical=BASE+job_url(j)
     _en=dec(j.get('title') or '')
     _dual=(t_ar(j)+(' — '+_en if _en and _en!=t_ar(j) else ''))
@@ -259,12 +336,14 @@ def job_page(j):
 <div class="job-head" style="margin-top:12px"><div class="co-logo" aria-hidden="true">{esc(initials(j.get('company')))}</div><div><h1>{esc(t_ar(j))}</h1>{('<p class="job-title-en" dir="ltr">%s</p>'%esc(j.get('title'))) if (j.get('title') and j.get('title_ar') and j.get('title')!=j.get('title_ar')) else ''}<p class="job-company">{esc(j.get('company') or '')}{(' · '+esc(j['city'])) if j.get('city') else ''}</p></div></div>
 <div class="meta chips">{''.join(chips)}</div>
 {('<div class="salary-block"><strong>الراتب المعلن</strong><span>%s</span></div>'%esc(salary_label(j))) if salary_label(j) else ''}
+{job_safety_block(j)}
 {apply_block(j)}
 <div class="desc">{desc_html}</div>
 {orig_html}
+{related_blog_block(related_article)}
 <div class="note">المصدر: {esc(j.get('source') or 'مصدر عام')} · الإعلان الأصلي هو المرجع لو فيه اختلاف أو تحديث.</div>
 <a class="back-link" href="/#/jobs">← كل الوظايف</a>
-</div></main>{footer([],[])}</body></html>"""
+</div></main>{footer([(x,s) for x,s,n in govs],[(x,s,l) for x,s,l,n in cats])}</body></html>"""
 
 def write(path,content):
     os.makedirs(os.path.dirname(path),exist_ok=True)
@@ -286,7 +365,7 @@ def cleanup_stale_job_pages(jobs, job_root=None):
         with open(index_path, encoding='utf-8') as page:
             content = page.read()
         # Only remove pages produced by this generator, never unrelated files.
-        if '<main class="detail-wrap">' not in content or 'class="apply-btn"' not in content:
+        if '<main class="detail-wrap">' not in content or '<section class="apply-panel">' not in content:
             continue
         os.remove(index_path)
         try:
@@ -299,8 +378,11 @@ def cleanup_stale_job_pages(jobs, job_root=None):
     return removed
 
 def main():
-    jobs=fetch_jobs()
-    print('jobs',len(jobs))
+    all_jobs=fetch_jobs()
+    today=cairo_today()
+    jobs=[j for j in all_jobs if is_unexpired(j,today)]
+    print('jobs visible',len(jobs),'expired hidden',len(all_jobs)-len(jobs),'as of',today.isoformat())
+    articles=blog_posts(24)
     by_gov,by_cat={},{}
     for j in jobs:
         by_gov.setdefault(j['governorate'],[]).append(j)
@@ -309,13 +391,21 @@ def main():
     cats=[(c,CAT_SLUG[c][0],CAT_SLUG[c][1],len(by_cat[c])) for c in CAT_SLUG if by_cat.get(c)]
     # static list data for the SPA (fast, CDN-cached, no runtime DB dependency)
     import time as _t
-    slim=[{k:j.get(k) for k in ('id','title','title_ar','company','governorate','city','category','employment_type','posted_at','expires_at','source','source_url','salary_min','salary_max','salary_currency','salary_period','salary_stated','application_contacts')} for j in jobs]
+    slim=[]
+    for j in jobs:
+        related=related_blog_post(j,articles)
+        item={k:j.get(k) for k in ('id','title','title_ar','company','governorate','city','category','employment_type','posted_at','expires_at','source','source_url','salary_min','salary_max','salary_currency','salary_period','salary_stated','application_contacts')}
+        item['job_page_url']=job_url(j)
+        item['related_blog_title']=related.get('title') if related else None
+        item['related_blog_url']=related.get('url') if related else None
+        slim.append(item)
     write(os.path.join(ROOT,'data','jobs.json'), json.dumps({'generated':_t.strftime('%Y-%m-%dT%H:%M:%SZ'),'count':len(slim),'jobs':slim},ensure_ascii=False))
     urls=['/','/about/','/privacy/']
 
     # job pages
     for j in jobs:
-        write(os.path.join(ROOT,job_url(j).strip('/'),'index.html'),job_page(j))
+        related=related_blog_post(j,articles)
+        write(os.path.join(ROOT,job_url(j).strip('/'),'index.html'),job_page(j,related,govs,cats))
         urls.append(job_url(j))
     for g,s,n in govs:
         rows=sorted(by_gov[g],key=lambda r:(r.get('posted_at') or ''),reverse=True)
