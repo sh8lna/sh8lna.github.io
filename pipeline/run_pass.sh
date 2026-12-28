@@ -6,6 +6,8 @@ SECRETS_DIR="${SH8LNA_SECRETS_DIR:-}"
 if [ -z "${SUPABASE_SERVICE_KEY:-}" ] && { [ -z "$SECRETS_DIR" ] || [ ! -r "$SECRETS_DIR/supabase_service_key.txt" ]; }; then
   echo "missing SUPABASE_SERVICE_KEY and SH8LNA_SECRETS_DIR/supabase_service_key.txt"; exit 1
 fi
+# Scheduled publishing is add-only under the user's current approval.
+export SH8LNA_ONLY_NEW_JOBS="${SH8LNA_ONLY_NEW_JOBS:-1}"
 ROOT="$(cd .. && pwd)"
 SNAPSHOT_BEFORE="$(mktemp)" || { echo "could not create active-job snapshot"; exit 1; }
 SNAPSHOT_AFTER="$(mktemp)" || { rm -f "$SNAPSHOT_BEFORE"; echo "could not create active-job snapshot"; exit 1; }

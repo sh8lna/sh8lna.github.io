@@ -222,7 +222,28 @@ for r in rows:
     if k not in ded:
         ded[k] = r
 rows = list(ded.values())
+new_only = os.environ.get('SH8LNA_ONLY_NEW_JOBS') == '1'
+if new_only:
+    # The recurring publish grant is add-only: never merge into a pre-existing
+    # record or patch its salary/contact metadata during an automatic pass.
+    existing_ids = set()
+    offset = 0
+    while True:
+        req = urllib.request.Request(
+            SB + '/rest/v1/jobs?select=external_id&limit=1000&offset=' + str(offset),
+            headers={'apikey': SK, 'Authorization': 'Bearer ' + SK})
+        with urllib.request.urlopen(req, timeout=60) as f:
+            page = json.loads(f.read().decode('utf-8'))
+        existing_ids.update(r.get('external_id') for r in page if r.get('external_id'))
+        if len(page) < 1000:
+            break
+        offset += 1000
+    source_count = len(rows)
+    rows = [r for r in rows if r.get('external_id') not in existing_ids]
+    print('new-only mode: skipped existing source rows', source_count - len(rows),
+          '| new rows to insert', len(rows))
 print('rows to upsert', len(rows))
+new_external_ids = [r['external_id'] for r in rows if r.get('external_id')]
 
 def upsert(batch):
     req = urllib.request.Request(
@@ -297,7 +318,12 @@ print(collections.Counter(r['governorate'] for r in rows).most_common())
 try:
     import subprocess, os
     env=dict(os.environ, BUDGET='150', LIMIT='200')
-    subprocess.run(['python3',os.path.join(os.path.dirname(os.path.abspath(__file__)),'translate.py')], env=env, timeout=300)
+    if new_only:
+        env['SH8LNA_TRANSLATE_EXTERNAL_IDS'] = json.dumps(new_external_ids, separators=(',', ':'))
+        if not new_external_ids:
+            print('translation skipped: no new job rows')
+    if not new_only or new_external_ids:
+        subprocess.run(['python3',os.path.join(os.path.dirname(os.path.abspath(__file__)),'translate.py')], env=env, timeout=300)
 except Exception as e:
     print('translate step skipped:', str(e)[:80])
 print(collections.Counter(r['source'] for r in rows))

@@ -39,7 +39,18 @@ def chunks(text,size=4000):
     return parts[:4]
 from concurrent.futures import ThreadPoolExecutor
 start=time.time()
-rows=sb('/rest/v1/jobs','select=id,title,description&title_ar=is.null&limit=%d'%LIMIT)
+only_external_ids=os.environ.get('SH8LNA_TRANSLATE_EXTERNAL_IDS')
+if only_external_ids is not None:
+    new_ids=json.loads(only_external_ids)
+    if new_ids:
+        new_ids=[str(i) for i in new_ids if re.fullmatch(r'[A-Za-z0-9_-]+',str(i))]
+        in_filter=urllib.parse.quote('('+','.join('"'+i+'"' for i in new_ids)+')',safe='')
+        query='select=id,title,description&title_ar=is.null&limit=%d&external_id=in.%s'%(min(1000,max(LIMIT,len(new_ids))),in_filter)
+        rows=sb('/rest/v1/jobs',query)
+    else:
+        rows=[]
+else:
+    rows=sb('/rest/v1/jobs','select=id,title,description&title_ar=is.null&limit=%d'%LIMIT)
 print('todo',len(rows),flush=True)
 import threading
 lock=threading.Lock();cnt={'done':0,'fails':0}
