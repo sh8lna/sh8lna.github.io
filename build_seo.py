@@ -103,15 +103,19 @@ GA_SNIPPET = """<script async src="https://www.googletagmanager.com/gtag/js?id=G
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-1N76YVYY2V');</script>"""
 
 def head(title,desc,canonical,extra=''):
+    # Keep the site name in every generated document title, including future sources.
+    title_text=str(title or '')
+    if 'شغلنا' not in title_text:
+        title_text += ' — شغلنا'
     return f"""<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{esc(title)}</title>
+<title>{esc(title_text)}</title>
 <meta name="description" content="{esc(desc)}">
 <link rel="canonical" href="{esc(canonical)}">
 {GA_SNIPPET}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="شغلنا">
-<meta property="og:title" content="{esc(title)}">
+<meta property="og:title" content="{esc(title_text)}">
 <meta property="og:description" content="{esc(desc)}">
 <meta property="og:url" content="{esc(canonical)}">
 <meta property="og:image" content="{BASE}/assets/li-cover-1128x191.png">

@@ -131,7 +131,7 @@
   function searchPanel(){
     var g=counts('governorate'),c=counts('category');
     return '<section class="hero"><div class="wrap">'+
-      '<h1>مستقبلك المهني يبدأ من هنا</h1>'+
+      '<h1>شغلنا، مستقبلك المهني يبدأ من هنا</h1>'+
       '<p class="lead">اكتشف أحدث فرص العمل في جميع محافظات مصر — وتفاصيل الإعلان وطرق التواصل اللي ذكرها.</p>'+
       '<div class="search-panel">'+
         '<div class="fld"><label for="sq">اسم الوظيفة</label><input id="sq" type="search" placeholder="مثال: محاسب، مهندس مدني" value="'+esc(state.q)+'"></div>'+
