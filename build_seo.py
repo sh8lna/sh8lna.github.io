@@ -37,13 +37,33 @@ def fetch_jobs():
     r=urllib.request.Request(url,headers={'apikey':KEY,'Authorization':'Bearer '+KEY})
     return json.loads(urllib.request.urlopen(r,timeout=60).read().decode())
 
+PUBLIC_FIELDS=('id','title','title_ar','company','governorate','city','category','employment_type','posted_at','expires_at','source','source_url','salary_min','salary_max','salary_currency','salary_period','salary_stated','application_contacts')
 SNAPSHOT_FIELDS=('id','title','title_ar','company','governorate','city','category','employment_type','posted_at','expires_at','source','source_url','description','description_ar','salary_min','salary_max','salary_currency','salary_period','salary_stated','application_contacts')
 
 def snapshot_jobs():
-    """Canonical user-visible active-job fields for deciding whether a rebuild is needed."""
+    """Full active DB snapshot for ingest changes, plus the public-feed projection."""
+    today=cairo_today()
     rows=fetch_jobs()
+    rows=[row for row in rows if is_unexpired(row,today)]
     snapshot=[{k:row.get(k) for k in SNAPSHOT_FIELDS} for row in rows]
-    return sorted(snapshot,key=lambda row:str(row.get('id') or ''))
+    public=[{k:row.get(k) for k in PUBLIC_FIELDS} for row in rows]
+    return {'cairo_date':today.isoformat(),'jobs':sorted(snapshot,key=lambda row:str(row.get('id') or '')),'public_jobs':sorted(public,key=lambda row:str(row.get('id') or ''))}
+
+def snapshot_published_jobs():
+    """Canonical snapshot from the currently published static feed."""
+    path=os.path.join(ROOT,'data','jobs.json')
+    with open(path,encoding='utf-8') as f: data=json.load(f)
+    published_day=None
+    try:
+        generated=str(data.get('generated') or '').replace('Z','+00:00')
+        stamp=datetime.datetime.fromisoformat(generated)
+        if stamp.tzinfo is None: stamp=stamp.replace(tzinfo=datetime.timezone.utc)
+        published_day=stamp.astimezone(zoneinfo.ZoneInfo('Africa/Cairo')).date().isoformat()
+    except Exception:
+        pass
+    rows=data.get('jobs') or []
+    snapshot=[{k:row.get(k) for k in PUBLIC_FIELDS} for row in rows]
+    return {'cairo_date':published_day,'jobs':sorted(snapshot,key=lambda row:str(row.get('id') or ''))}
 
 def cairo_today():
     return datetime.datetime.now(zoneinfo.ZoneInfo('Africa/Cairo')).date()
@@ -387,8 +407,15 @@ def cleanup_stale_job_pages(jobs, job_root=None):
         print('removed stale job page routes', removed)
     return removed
 
-def main():
+def main(expiry_only=False):
     all_jobs=fetch_jobs()
+    if expiry_only:
+        # For a one-off expiry refresh, retain the currently published membership.
+        # This prevents unrelated newly-active rows from appearing in the cleanup commit.
+        with open(os.path.join(ROOT,'data','jobs.json'),encoding='utf-8') as f:
+            published=json.load(f)
+        published_ids={str(j.get('id')) for j in (published.get('jobs') or []) if j.get('id')}
+        all_jobs=[j for j in all_jobs if str(j.get('id')) in published_ids]
     today=cairo_today()
     jobs=[j for j in all_jobs if is_unexpired(j,today)]
     print('jobs visible',len(jobs),'expired hidden',len(all_jobs)-len(jobs),'as of',today.isoformat())
@@ -468,7 +495,11 @@ def main():
     print('pages',len(urls),'govs',len(govs),'cats',len(cats),'jobs',len(jobs))
 
 if __name__ == '__main__':
-    if '--snapshot-only' in sys.argv:
+    if '--snapshot-published-only' in sys.argv:
+        print(json.dumps(snapshot_published_jobs(),ensure_ascii=False,sort_keys=True,separators=(',',':')))
+    elif '--snapshot-only' in sys.argv:
         print(json.dumps(snapshot_jobs(),ensure_ascii=False,sort_keys=True,separators=(',',':')))
+    elif '--expire-published-only' in sys.argv:
+        main(expiry_only=True)
     else:
         main()
