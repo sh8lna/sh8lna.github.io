@@ -60,6 +60,12 @@
       if(diff<30)return 'قبل '+Math.floor(diff/7)+' أسابيع';
       return dt.toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'});}catch(e){return '';}
   }
+  function postedDate(d){
+    if(!d)return '';
+    var s=String(d).slice(0,10);
+    var m=/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(s);
+    return m?m[3]+'/'+m[2]+'/'+m[1]:String(d);
+  }
   function daysAgo(d){if(!d)return 9999;try{return Math.floor((Date.now()-new Date(d+'T00:00:00').getTime())/86400000);}catch(e){return 9999;}}
   function initials(name){
     var n=dec(name||'?').trim();if(!n)return '؟';
@@ -121,7 +127,7 @@
         (j.category?'<span class="chip">'+esc(j.category)+'</span>':'')+
         (j.employment_type?'<span class="chip type">'+esc(j.employment_type)+'</span>':'')+
       '</div>'+
-      '<div class="job-foot"><span>'+esc(arDate(j.posted_at))+'</span><div class="card-actions">'+
+      '<div class="job-foot"><span>'+esc(postedDate(j.posted_at))+'</span><div class="card-actions">'+
         '<button class="icon-btn'+(saved?' on':'')+'" data-save="'+esc(j.id)+'" aria-pressed="'+saved+'" title="حفظ الوظيفة">'+(saved?'محفوظة':'حفظ')+'</button>'+
         '<button class="icon-btn" data-share="'+esc(j.id)+'" title="مشاركة">مشاركة</button>'+
         '<a class="icon-btn" href="#/job/'+esc(j.id)+'">التفاصيل</a>'+
@@ -274,7 +280,7 @@
         '<span class="chip gov">'+esc(j.governorate||'مصر')+'</span>'+
         (j.category?'<span class="chip">'+esc(j.category)+'</span>':'')+
         (j.employment_type?'<span class="chip type">'+esc(j.employment_type)+'</span>':'')+
-        (j.posted_at?'<span class="chip">نُشرت '+esc(arDate(j.posted_at))+'</span>':'')+
+        (j.posted_at?'<span class="chip">نُشرت '+esc(postedDate(j.posted_at))+'</span>':'')+
         (j.expires_at?'<span class="chip">آخر ميعاد '+esc(arDate(j.expires_at))+'</span>':'')+
       '</div>'+
       (salaryLabel(j)?'<div class="salary-block"><strong>الراتب المعلن</strong><span>'+esc(salaryLabel(j))+'</span></div>':'')+jobSafetyBlock(j)+applyBlock(j)+

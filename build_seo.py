@@ -70,6 +70,11 @@ def ar_date(d):
     if diff<30: return 'قبل %d أسابيع'%max(2,diff//7)
     return dt.strftime('%d/%m/%Y')
 
+def posted_date(d):
+    if not d: return ''
+    try: return datetime.date.fromisoformat(d[:10]).strftime('%d/%m/%Y')
+    except Exception: return d
+
 def slugify(t):
     t=unicodedata.normalize('NFKD',dec(t))
     t=re.sub(r'[^A-Za-z0-9\s-]',' ',t).strip().lower()
@@ -233,7 +238,7 @@ def card(j):
             '<div><h3 class="job-title"><a href="%s">%s</a></h3>%s<p class="job-company">%s%s</p></div></div>'
             '<div class="chips">%s</div><div class="job-foot"><span>%s</span><a class="icon-btn" href="%s">التفاصيل</a></div></article>')%(
         esc(initials(j.get('company'))),job_url(j),esc(t_ar(j)),('' if not (j.get('title') and j.get('title_ar') and j.get('title')!=j.get('title_ar')) else '<p class="job-title-en" dir="ltr">%s</p>'%esc(j.get('title'))),esc(j.get('company') or 'شركة'),
-        (' · '+esc(j['city'])) if j.get('city') else '', ''.join(chips),esc(ar_date(j.get('posted_at'))),job_url(j))
+        (' · '+esc(j['city'])) if j.get('city') else '', ''.join(chips),esc(posted_date(j.get('posted_at'))),job_url(j))
 
 def listing_page(title,desc,h1,intro,rows,canonical,extra_head='',govs=(),cats=(),show_browse=True):
     body=''.join(card(j) for j in rows)
@@ -329,7 +334,7 @@ def job_page(j, related_article=None, govs=(), cats=()):
     chips=['<span class="chip gov">%s</span>'%esc(j['governorate'])]
     if j.get('category'): chips.append('<span class="chip">%s</span>'%esc(j['category']))
     if j.get('employment_type'): chips.append('<span class="chip type">%s</span>'%esc(j['employment_type']))
-    if posted: chips.append('<span class="chip">نُشرت %s</span>'%esc(ar_date(posted)))
+    if posted: chips.append('<span class="chip">نُشرت %s</span>'%esc(posted_date(posted)))
     if exp: chips.append('<span class="chip">آخر ميعاد %s</span>'%esc(ar_date(exp)))
     desc_html=''.join('<p>%s</p>'%esc(p) for p in re.split(r'\n{2,}|\r\n\r\n',d_ar(j) or 'التفاصيل الكاملة على صفحة الوظيفة الأصلية.') if p.strip())
     orig_html=('')
