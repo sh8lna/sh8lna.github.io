@@ -63,7 +63,8 @@ def ar_date(d):
     try: dt=datetime.date.fromisoformat(d[:10])
     except Exception: return d
     diff=(cairo_today()-dt).days
-    if diff<=0: return 'النهاردة'
+    if diff<0: return dt.strftime('%d/%m/%Y')
+    if diff==0: return 'النهاردة'
     if diff==1: return 'امبارح'
     if diff<7: return 'قبل %d أيام'%diff
     if diff<30: return 'قبل %d أسابيع'%max(2,diff//7)
