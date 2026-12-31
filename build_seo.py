@@ -436,7 +436,7 @@ def main(expiry_only=False):
         item['related_blog_title']=related.get('title') if related else None
         item['related_blog_url']=related.get('url') if related else None
         slim.append(item)
-    write(os.path.join(ROOT,'data','jobs.json'), json.dumps({'generated':_t.strftime('%Y-%m-%dT%H:%M:%SZ'),'count':len(slim),'jobs':slim},ensure_ascii=False))
+    write(os.path.join(ROOT,'data','jobs.json'), json.dumps({'generated':_t.strftime('%Y-%m-%dT%H:%M:%SZ', _t.gmtime()),'count':len(slim),'jobs':slim},ensure_ascii=False))
     urls=['/','/about/','/privacy/']
 
     # job pages
