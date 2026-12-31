@@ -6,6 +6,13 @@ SK=cred('SUPABASE_SERVICE_KEY')
 BUDGET=int(os.environ.get('BUDGET','600'))
 LIMIT=int(os.environ.get('LIMIT','400'))
 UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
+TITLE_AR_OVERRIDES={
+    'reservations agent':'موظف حجوزات',
+    'officer loss prevention':'مسؤول الأمن والوقاية من الخسائر',
+}
+CATEGORY_OVERRIDES={'officer loss prevention':'أمن وحراسة'}
+def title_key(value):
+    return re.sub(r'[\s_-]+',' ',str(value or '').casefold()).strip()
 def sb(path,q=''):
     u=SB+path+(('?'+q) if q else '')
     r=urllib.request.Request(u,headers={'apikey':SK,'Authorization':'Bearer '+SK,'Accept':'application/json'})
@@ -45,7 +52,7 @@ if only_external_ids is not None:
     if new_ids:
         new_ids=[str(i) for i in new_ids if re.fullmatch(r'[A-Za-z0-9_-]+',str(i))]
         in_filter=urllib.parse.quote('('+','.join('"'+i+'"' for i in new_ids)+')',safe='')
-        query='select=id,title,description&title_ar=is.null&limit=%d&external_id=in.%s'%(min(1000,max(LIMIT,len(new_ids))),in_filter)
+        query='select=id,title,description&limit=%d&external_id=in.%s'%(min(1000,max(LIMIT,len(new_ids))),in_filter)
         rows=sb('/rest/v1/jobs',query)
     else:
         rows=[]
@@ -56,12 +63,15 @@ import threading
 lock=threading.Lock();cnt={'done':0,'fails':0}
 def work(j):
     if time.time()-start>BUDGET: return
-    t=tr(j['title'])
+    key=title_key(j['title'])
+    t=TITLE_AR_OVERRIDES.get(key) or tr(j['title'])
     if not t:
         with lock: cnt['fails']+=1
         return
     d='\n\n'.join(x for x in [tr(p) for p in chunks(j.get('description') or '')] if x)
     body={'title_ar':t,'description_ar':d or None,'translated_at':datetime.datetime.utcnow().isoformat()+'Z'}
+    if key in CATEGORY_OVERRIDES:
+        body['category']=CATEGORY_OVERRIDES[key]
     try:
         r=urllib.request.Request(SB+'/rest/v1/jobs?id=eq.'+j['id'],data=json.dumps(body).encode(),
             headers={'apikey':SK,'Authorization':'Bearer '+SK,'Content-Type':'application/json','Prefer':'return=minimal'},method='PATCH')

@@ -45,7 +45,7 @@ GOV = {
 CATS = [
     ('مساحة', r'survey|مساح|\bgis\b|setting out|geodes|topograph'),
     ('تقنية معلومات وهندسة برمجيات', r'engineer|developer|software|data|devops|cloud|it |information technology|cyber|network security|information security|application security|programmer|qa |tester|sysadmin|network|architect|machine learning|ai '),
-    ('أمن وحراسة', r'أمناء أمن|أمن وحراسة|فرد أمن|حارس أمن|مشرف أمن|أمن|امن|حراسة|\bsecurity\b|\bguard\b|safety\s*(?:&|and)\s*security'),
+    ('أمن وحراسة', r'أمناء أمن|أمن وحراسة|فرد أمن|حارس أمن|مشرف أمن|أمن|امن|حراسة|loss prevention|\bsecurity\b|\bguard\b|safety\s*(?:&|and)\s*security'),
     ('مبيعات', r'sales|account manager|business development|business developer|key account|telesales|retail'),
     ('تسويق وتصميم', r'marketing|brand|social media|seo|content|designer|graphic|media buyer|communications'),
     ('مالية ومحاسبة', r'account|financ|audit|tax|treasur|payroll|bookkeep|controller|credit'),
