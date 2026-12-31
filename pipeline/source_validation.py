@@ -1,6 +1,8 @@
 """Check new job sources and application routes before a public listing is built."""
 import concurrent.futures
+import datetime
 import html
+import json
 import re
 import urllib.error
 import urllib.parse
@@ -81,6 +83,91 @@ def check_source_listing(url, expected_terms=(), timeout=5):
     return check_http_url(url, timeout=timeout, expected_terms=expected_terms)
 
 
+def check_oracle_apply_link(url, expected_terms=(), timeout=5):
+    """Verify a current Oracle Recruiting Cloud requisition by its public API."""
+    original = urllib.parse.urlparse(str(url or '').strip())
+    if original.scheme not in ('http', 'https') or not original.hostname or not original.hostname.lower().endswith('.oraclecloud.com'):
+        return False, 'not an Oracle Recruiting Cloud URL'
+    request = urllib.request.Request(str(url), headers={
+        'User-Agent': UA,
+        'Accept': 'text/html,application/xhtml+xml,application/json,*/*',
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            if response.getcode() != 200:
+                return False, 'HTTP %s' % response.getcode()
+            final_url = response.geturl()
+    except urllib.error.HTTPError as exc:
+        return False, 'HTTP %s' % exc.code
+    except Exception as exc:
+        return False, type(exc).__name__
+    final = urllib.parse.urlparse(final_url)
+    if final.hostname != original.hostname:
+        return False, 'application route changed host'
+    match = re.search(r'/sites/([^/]+)/job/(\d+)/apply(?:/|$)', final.path, re.I)
+    if not match:
+        return False, 'application route did not resolve to a job application page'
+    site_number, job_id = match.groups()
+    query = urllib.parse.urlencode({
+        'expand': 'all',
+        'onlyData': 'true',
+        'finder': 'ById;Id="%s",siteNumber=%s' % (job_id, site_number),
+    })
+    api_url = urllib.parse.urlunparse((final.scheme, final.netloc,
+        '/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails', '', query, ''))
+    api_request = urllib.request.Request(api_url, headers={
+        'User-Agent': UA,
+        'Accept': 'application/json',
+    })
+    try:
+        with urllib.request.urlopen(api_request, timeout=timeout) as response:
+            if response.getcode() != 200:
+                return False, 'Oracle requisition API HTTP %s' % response.getcode()
+            payload = json.loads(response.read(2_000_000).decode('utf-8', 'replace'))
+    except urllib.error.HTTPError as exc:
+        return False, 'Oracle requisition API HTTP %s' % exc.code
+    except Exception as exc:
+        return False, 'Oracle requisition API ' + type(exc).__name__
+    items = payload.get('items') if isinstance(payload, dict) else None
+    if not isinstance(items, list) or len(items) != 1:
+        return False, 'Oracle requisition is not present in the application API'
+    item = items[0]
+    if not isinstance(item, dict) or str(item.get('Id') or '') != job_id:
+        return False, 'Oracle requisition ID did not match the application URL'
+    title = re.sub(r'\s+', ' ', html.unescape(str(item.get('Title') or '')).casefold()).strip()
+    if not title:
+        return False, 'Oracle requisition has no title'
+    terms = [re.sub(r'\s+', ' ', html.unescape(str(term or '')).casefold()).strip()
+             for term in expected_terms]
+    terms = [term for term in terms if term]
+    if terms and not any(term in title or title in term for term in terms):
+        return False, 'Oracle requisition title does not match the source listing'
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    for field, bound in (('ExternalPostedStartDate', 'start'), ('ExternalPostedEndDate', 'end')):
+        raw = item.get(field)
+        if raw in (None, ''):
+            continue
+        value = str(raw).strip()
+        try:
+            if len(value) == 10:
+                day = datetime.date.fromisoformat(value)
+                clock = datetime.time.max if bound == 'end' else datetime.time.min
+                dt = datetime.datetime.combine(day, clock, tzinfo=datetime.timezone.utc)
+            else:
+                dt = datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=datetime.timezone.utc)
+                dt = dt.astimezone(datetime.timezone.utc)
+        except (TypeError, ValueError):
+            return False, 'Oracle requisition posting dates could not be parsed'
+        if bound == 'start' and dt > now:
+            return False, 'Oracle requisition is not posted yet'
+        if bound == 'end' and dt <= now:
+            return False, 'Oracle requisition posting has expired'
+    return True, 'Oracle application API confirms current requisition'
+
+
 def check_apply_link(url, timeout=5, expected_terms=()):
     """Verify web apply links; accept well-formed mail and phone links.
 
@@ -91,6 +178,9 @@ def check_apply_link(url, timeout=5, expected_terms=()):
     value = str(url or '').strip()
     parsed = urllib.parse.urlparse(value)
     if parsed.scheme in ('http', 'https'):
+        host = (parsed.hostname or '').lower()
+        if host.endswith('.oraclecloud.com') and re.search(r'/sites/[^/]+/job/\d+/apply(?:/|$)', parsed.path, re.I):
+            return check_oracle_apply_link(value, expected_terms=expected_terms, timeout=timeout)
         return check_http_url(value, timeout=timeout, expected_terms=expected_terms,
                               preserve_apply_path=True, require_application_marker=True)
     if parsed.scheme == 'mailto':
@@ -177,4 +267,4 @@ def validate_apply_links(rows, max_workers=12):
     return valid, rejected
 
 
-__all__ = ['check_apply_link', 'check_http_url', 'check_source_listing', 'unavailable_reason', 'validate_apply_links', 'validate_new_job_rows']
+__all__ = ['check_apply_link', 'check_http_url', 'check_oracle_apply_link', 'check_source_listing', 'unavailable_reason', 'validate_apply_links', 'validate_new_job_rows']
