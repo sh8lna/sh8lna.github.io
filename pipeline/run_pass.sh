@@ -9,20 +9,15 @@ fi
 # Scheduled publishing is add-only under the user's current approval.
 export SH8LNA_ONLY_NEW_JOBS="${SH8LNA_ONLY_NEW_JOBS:-1}"
 ROOT="$(cd .. && pwd)"
-SNAPSHOT_BEFORE="$(mktemp)" || { echo "could not create active-job snapshot"; exit 1; }
-SNAPSHOT_PUBLISHED="$(mktemp)" || { rm -f "$SNAPSHOT_BEFORE"; echo "could not create published-feed snapshot"; exit 1; }
-SNAPSHOT_AFTER="$(mktemp)" || { rm -f "$SNAPSHOT_BEFORE" "$SNAPSHOT_PUBLISHED"; echo "could not create active-job snapshot"; exit 1; }
-trap 'rm -f "$SNAPSHOT_BEFORE" "$SNAPSHOT_PUBLISHED" "$SNAPSHOT_AFTER"' EXIT
+SNAPSHOT_PUBLISHED="$(mktemp)" || { echo "could not create published-feed snapshot"; exit 1; }
+SNAPSHOT_AFTER="$(mktemp)" || { rm -f "$SNAPSHOT_PUBLISHED"; echo "could not create active-job snapshot"; exit 1; }
+trap 'rm -f "$SNAPSHOT_PUBLISHED" "$SNAPSHOT_AFTER"' EXIT
 snapshot_active_jobs() {
   python3 "$ROOT/build_seo.py" --snapshot-only
 }
 snapshot_published_jobs() {
   python3 "$ROOT/build_seo.py" --snapshot-published-only
 }
-echo "== snapshot active jobs before pass"
-if ! snapshot_active_jobs > "$SNAPSHOT_BEFORE"; then
-  echo "active-job baseline snapshot FAILED"; exit 1
-fi
 echo "== snapshot published feed before pass"
 if ! snapshot_published_jobs > "$SNAPSHOT_PUBLISHED"; then
   echo "published-feed baseline snapshot FAILED"; exit 1
@@ -33,7 +28,12 @@ else
   echo "== 1/10 collect public LinkedIn search pages"; python3 collect_linkedin.py || echo "LinkedIn collection failed; continuing with available sources"
 fi
 echo "== 2/10 prioritize queue"; python3 prioritize.py || echo "prioritize failed; continuing in the collected order"
-echo "== 3/10 LinkedIn details"; python3 enrich_linkedin.py || echo "LinkedIn details failed (rate limited?)"
+echo "== 3/10 LinkedIn details"
+if [ "${SKIP_LINKEDIN_COLLECTION:-0}" = "1" ]; then
+  echo "LinkedIn details skipped after a 429; leaving the existing queue untouched"
+else
+  python3 enrich_linkedin.py || echo "LinkedIn details failed (rate limited?)"
+fi
 echo "== 4/10 Hassan Allam"; python3 sources/hassan_allam.py || echo "Hassan Allam fetch failed (continuing)"
 echo "== 5/10 Mustakbil Egypt jobs (up to 10)"; python3 sources/mustakbil.py || echo "Mustakbil fetch failed (continuing)"
 echo "== 6/10 Marriott Cairo/Giza jobs (up to 10)"; python3 sources/marriott.py || echo "Marriott fetch failed (continuing)"
@@ -42,23 +42,22 @@ echo "== 8/10 compare database and published-feed snapshots"
 if ! snapshot_active_jobs > "$SNAPSHOT_AFTER"; then
   echo "active-job post-ingest snapshot FAILED"; exit 1
 fi
-if python3 - "$SNAPSHOT_BEFORE" "$SNAPSHOT_PUBLISHED" "$SNAPSHOT_AFTER" <<'PY'
+new_count=$(python3 - "$SNAPSHOT_PUBLISHED" "$SNAPSHOT_AFTER" <<'PY'
 import json,sys
-before,published,after=(json.load(open(p,encoding='utf-8')) for p in sys.argv[1:])
-if before['jobs'] != after['jobs']:
-    print('active-job data changed during ingest')
-    sys.exit(1)
-if after['cairo_date'] != published['cairo_date'] or after['public_jobs'] != published['jobs']:
-    print('published feed differs from current unexpired jobs or Cairo date')
-    sys.exit(1)
-print('published public jobs unchanged for this Cairo date')
+published,after=(json.load(open(p,encoding='utf-8')) for p in sys.argv[1:])
+published_ids={str(j.get('id')) for j in published['jobs'] if j.get('id')}
+active_ids={str(j.get('id')) for j in after['jobs'] if j.get('id')}
+print(len(active_ids-published_ids))
 PY
-then
-  echo "public jobs unchanged; skipping static build and deploy"
+) || { echo "could not compare published and active job IDs"; exit 1; }
+if [ "$new_count" -eq 0 ]; then
+  echo "no unpublished active job IDs; existing feed and pages remain untouched"
+  echo "no new jobs; skipping static build and deploy"
   exit 0
 fi
-echo "public job data or Cairo date changed; continuing with build and deploy"
-echo "== 9/10 static build"; ( cd .. && python3 build_seo.py ) || { echo "build FAILED"; exit 1; }
+echo "unpublished active job IDs found: $new_count"
+echo "new active jobs found; running add-only static publication"
+echo "== 9/10 add-only build"; ( cd .. && python3 build_seo.py --add-new-only ) || { echo "add-only build FAILED"; exit 1; }
 if [ "${SKIP_DEPLOY:-0}" = "1" ]; then
   echo "== 10/10 deploy skipped by request; static output is ready for manual publish"
 else

@@ -379,6 +379,92 @@ def write(path,content):
     os.makedirs(os.path.dirname(path),exist_ok=True)
     open(path,'w',encoding='utf-8').write(content)
 
+def write_atomic(path, content):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temporary = path + '.tmp'
+    with open(temporary, 'w', encoding='utf-8') as f:
+        f.write(content)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(temporary, path)
+
+def build_new_jobs_only(root=None, rows=None, articles=None):
+    """Publish only active job IDs absent from the current static feed.
+
+    Existing feed rows, detail pages, listings and sitemap entries are preserved.
+    This is the scheduled add-only path; it avoids a full rebuild of hundreds of
+    already-published pages and is safe to retry after an interrupted run.
+    """
+    root = root or ROOT
+    feed_path = os.path.join(root, 'data', 'jobs.json')
+    sitemap_path = os.path.join(root, 'sitemap.xml')
+    with open(feed_path, encoding='utf-8') as f:
+        feed = json.load(f)
+    with open(sitemap_path, encoding='utf-8') as f:
+        sitemap = f.read()
+    if '</urlset>' not in sitemap:
+        raise ValueError('sitemap.xml has no closing urlset')
+
+    existing = feed.get('jobs') or []
+    published_ids = {str(j.get('id')) for j in existing if j.get('id')}
+    today = cairo_today()
+    source_rows = fetch_jobs() if rows is None else rows
+    active = [j for j in source_rows if j.get('id') and is_unexpired(j, today)]
+    additions = [j for j in active if str(j['id']) not in published_ids]
+    if not additions:
+        print('no unpublished active jobs; existing static output preserved')
+        return 0
+    if any(not j.get('governorate') for j in additions):
+        raise ValueError('new job is missing governorate; no output written')
+
+    by_gov, by_cat = {}, {}
+    for j in active:
+        if j.get('governorate'):
+            by_gov.setdefault(j['governorate'], []).append(j)
+        if j.get('category'):
+            by_cat.setdefault(j['category'], []).append(j)
+    govs = [(g, GOV_SLUG[g], len(by_gov[g])) for g in GOV_SLUG if by_gov.get(g)]
+    cats = [(c, CAT_SLUG[c][0], CAT_SLUG[c][1], len(by_cat[c])) for c in CAT_SLUG if by_cat.get(c)]
+    blog_entries = blog_posts(24) if articles is None else articles
+
+    new_feed_rows = []
+    new_pages = []
+    new_urls = []
+    for j in sorted(additions, key=lambda r: (r.get('posted_at') or ''), reverse=True):
+        related = related_blog_post(j, blog_entries)
+        item = {k: j.get(k) for k in ('id','title','title_ar','company','governorate','city','category','employment_type','posted_at','expires_at','source','source_url','salary_min','salary_max','salary_currency','salary_period','salary_stated','application_contacts')}
+        item['job_page_url'] = job_url(j)
+        item['related_blog_title'] = related.get('title') if related else None
+        item['related_blog_url'] = related.get('url') if related else None
+        new_feed_rows.append(item)
+        page_path = os.path.join(root, job_url(j).strip('/'), 'index.html')
+        page_html = job_page(j, related, govs, cats)
+        new_pages.append((page_path, page_html))
+        new_urls.append(job_url(j))
+
+    updated_sitemap = sitemap
+    missing_urls = [u for u in new_urls if BASE + u not in sitemap]
+    if missing_urls:
+        insertion = ''.join('  <url><loc>%s%s</loc></url>\n' % (BASE, u) for u in missing_urls)
+        updated_sitemap = sitemap.replace('</urlset>', insertion + '</urlset>', 1)
+
+    # Write each generated page atomically. If interrupted, a retry regenerates
+    # pages for IDs not yet in the feed, then completes the sitemap and feed.
+    for path, content in new_pages:
+        write_atomic(path, content)
+    if updated_sitemap != sitemap:
+        write_atomic(sitemap_path, updated_sitemap)
+    merged = new_feed_rows + existing
+    output = {
+        'generated': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+        'count': len(merged),
+        'jobs': merged,
+    }
+    write_atomic(feed_path, json.dumps(output, ensure_ascii=False))
+    print('added', len(new_feed_rows), 'new jobs; preserved', len(existing), 'published rows')
+    return len(new_feed_rows)
+
+
 def cleanup_stale_job_pages(jobs, job_root=None):
     """Remove generated detail pages whose jobs are no longer active."""
     job_root = job_root or os.path.join(ROOT, 'job')
@@ -501,5 +587,7 @@ if __name__ == '__main__':
         print(json.dumps(snapshot_jobs(),ensure_ascii=False,sort_keys=True,separators=(',',':')))
     elif '--expire-published-only' in sys.argv:
         main(expiry_only=True)
+    elif '--add-new-only' in sys.argv:
+        build_new_jobs_only()
     else:
         main()
