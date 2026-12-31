@@ -6,7 +6,20 @@ TOK="${GITHUB_TOKEN:-}"
 SECRETS_DIR="${SH8LNA_SECRETS_DIR:-}"
 if [ -z "$TOK" ] && [ -n "$SECRETS_DIR" ] && [ -r "$SECRETS_DIR/github_token.txt" ]; then TOK="$(cat "$SECRETS_DIR/github_token.txt")"; fi
 [ -n "$TOK" ] || { echo "no GITHUB_TOKEN"; exit 1; }
-git add -A
+if [ "${SH8LNA_ADD_ONLY_DEPLOY:-0}" = "1" ]; then
+  # Add-only scheduled passes touch only the feed, sitemap and newly generated
+  # job pages. Avoid scanning the entire repository with git add -A under the
+  # 120-second runner guard.
+  git add -- data/jobs.json sitemap.xml
+  STAGE_PATHS="$(mktemp)"
+  { git diff --name-only --diff-filter=AM -z -- job; git ls-files --others --exclude-standard -z -- job; } | sort -zu > "$STAGE_PATHS"
+  if [ -s "$STAGE_PATHS" ]; then
+    git add -A --pathspec-from-file="$STAGE_PATHS" --pathspec-file-nul
+  fi
+  rm -f "$STAGE_PATHS"
+else
+  git add -A
+fi
 git -c user.email=sh8lna@users.noreply.github.com -c user.name=sh8lna \
     commit -q -m "data: ingest pass $(date -u +%Y-%m-%dT%H:%MZ)" || echo "nothing to commit"
 ASKPASS="$(mktemp)"

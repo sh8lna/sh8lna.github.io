@@ -61,5 +61,5 @@ echo "== 9/10 add-only build"; ( cd .. && python3 build_seo.py --add-new-only ) 
 if [ "${SKIP_DEPLOY:-0}" = "1" ]; then
   echo "== 10/10 deploy skipped by request; static output is ready for manual publish"
 else
-  echo "== 10/10 deploy"; bash deploy.sh
+  echo "== 10/10 deploy"; SH8LNA_ADD_ONLY_DEPLOY=1 bash deploy.sh
 fi
