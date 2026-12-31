@@ -3,6 +3,7 @@ import json, os, re, urllib.request, html, datetime, unicodedata, sys, urllib.pa
 SB='https://ulixfegclxrfyqznfxsg.supabase.co'
 KEY='sb_publishable_zo1RzDcldgsBGg8PeJc4hA_rUCBhFJt'
 ROOT=os.path.dirname(os.path.abspath(__file__))
+from pipeline.source_validation import validate_apply_links
 BASE='https://sh8lna.github.io'
 CONTACT_EMAIL='zayed9540@gmail.com'
 
@@ -33,12 +34,12 @@ def dec(s):
     return v
 
 def fetch_jobs():
-    url=SB+'/rest/v1/jobs?select=id,title,title_ar,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url,description,description_ar,created_at,salary_min,salary_max,salary_currency,salary_period,salary_stated,application_contacts&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000'
+    url=SB+'/rest/v1/jobs?select=id,external_id,title,title_ar,company,governorate,city,category,employment_type,posted_at,expires_at,source,source_url,description,description_ar,created_at,salary_min,salary_max,salary_currency,salary_period,salary_stated,application_contacts&is_active=eq.true&order=posted_at.desc.nullslast&limit=1000'
     r=urllib.request.Request(url,headers={'apikey':KEY,'Authorization':'Bearer '+KEY})
     return json.loads(urllib.request.urlopen(r,timeout=60).read().decode())
 
 PUBLIC_FIELDS=('id','title','title_ar','company','governorate','city','category','employment_type','posted_at','expires_at','source','source_url','salary_min','salary_max','salary_currency','salary_period','salary_stated','application_contacts')
-SNAPSHOT_FIELDS=('id','title','title_ar','company','governorate','city','category','employment_type','posted_at','expires_at','source','source_url','description','description_ar','salary_min','salary_max','salary_currency','salary_period','salary_stated','application_contacts')
+SNAPSHOT_FIELDS=('id','external_id','title','title_ar','company','governorate','city','category','employment_type','posted_at','expires_at','source','source_url','description','description_ar','salary_min','salary_max','salary_currency','salary_period','salary_stated','application_contacts')
 
 def snapshot_jobs():
     """Full active DB snapshot for ingest changes, plus the public-feed projection."""
@@ -388,7 +389,7 @@ def write_atomic(path, content):
         os.fsync(f.fileno())
     os.replace(temporary, path)
 
-def build_new_jobs_only(root=None, rows=None, articles=None):
+def build_new_jobs_only(root=None, rows=None, articles=None, eligible_external_ids=None):
     """Publish only active job IDs absent from the current static feed.
 
     Existing feed rows, detail pages, listings and sitemap entries are preserved.
@@ -410,9 +411,19 @@ def build_new_jobs_only(root=None, rows=None, articles=None):
     today = cairo_today()
     source_rows = fetch_jobs() if rows is None else rows
     active = [j for j in source_rows if j.get('id') and is_unexpired(j, today)]
+    if eligible_external_ids is not None:
+        eligible = {str(x) for x in eligible_external_ids if x}
+        active = [j for j in active if str(j.get('external_id') or '') in eligible]
     additions = [j for j in active if str(j['id']) not in published_ids]
     if not additions:
         print('no unpublished active jobs; existing static output preserved')
+        return 0
+    additions, rejected = validate_apply_links(additions)
+    for row, reasons in rejected:
+        print('skip unpublished job because its apply route did not validate:',
+              row.get('id'), '|', '; '.join(reasons))
+    if not additions:
+        print('no verified unpublished jobs; existing static output preserved')
         return 0
     if any(not j.get('governorate') for j in additions):
         raise ValueError('new job is missing governorate; no output written')
@@ -588,6 +599,11 @@ if __name__ == '__main__':
     elif '--expire-published-only' in sys.argv:
         main(expiry_only=True)
     elif '--add-new-only' in sys.argv:
-        build_new_jobs_only()
+        eligible = None
+        if '--eligible-external-ids-file' in sys.argv:
+            position = sys.argv.index('--eligible-external-ids-file')
+            with open(sys.argv[position + 1],encoding='utf-8') as f:
+                eligible = json.load(f)
+        build_new_jobs_only(eligible_external_ids=eligible)
     else:
         main()

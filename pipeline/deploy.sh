@@ -7,12 +7,12 @@ SECRETS_DIR="${SH8LNA_SECRETS_DIR:-}"
 if [ -z "$TOK" ] && [ -n "$SECRETS_DIR" ] && [ -r "$SECRETS_DIR/github_token.txt" ]; then TOK="$(cat "$SECRETS_DIR/github_token.txt")"; fi
 [ -n "$TOK" ] || { echo "no GITHUB_TOKEN"; exit 1; }
 if [ "${SH8LNA_ADD_ONLY_DEPLOY:-0}" = "1" ]; then
-  # Add-only scheduled passes touch only the feed, sitemap and newly generated
+  # Add-only scheduled passes touch only the feed, sitemap and changed/new/removed
   # job pages. Avoid scanning the entire repository with git add -A under the
   # 120-second runner guard.
   git add -- data/jobs.json sitemap.xml
   STAGE_PATHS="$(mktemp)"
-  { git diff --name-only --diff-filter=AM -z -- job; git ls-files --others --exclude-standard -z -- job; } | sort -zu > "$STAGE_PATHS"
+  { git diff --name-only -z -- job; git ls-files --others --exclude-standard -z -- job; } | sort -zu > "$STAGE_PATHS"
   if [ -s "$STAGE_PATHS" ]; then
     git add -A --pathspec-from-file="$STAGE_PATHS" --pathspec-file-nul
   fi

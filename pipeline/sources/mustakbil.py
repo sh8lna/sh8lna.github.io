@@ -185,6 +185,7 @@ def main():
             # Mustakbil marks these postings directApply=false. Its canonical
             # job detail page is the live application entry point.
             'url': canonical,
+            'listing_url': page_url,
             'posted': posting.get('datePosted'),
             'expires': posting.get('validThrough'),
             'metadata': metadata,

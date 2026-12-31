@@ -2,6 +2,7 @@ import json, re, os, urllib.request, datetime
 from creds import cred
 from location_guard import description_block_reason
 from job_metadata import extract_job_metadata
+from source_validation import validate_new_job_rows
 DATA = os.environ.get('SH8LNA_DATA', '/tmp')
 
 SK = cred('SUPABASE_SERVICE_KEY')
@@ -132,7 +133,7 @@ for j in (json.load(open(_amz_path)) if os.path.exists(_amz_path) else []):
         'external_id': eid, 'title': j['title'], 'company': j.get('company'),
         'governorate': g, 'city': j.get('city'), 'category': classify(j['title']),
         'employment_type': emp_type(j.get('employment_type')), 'description': j.get('description'),
-        'source': 'amazon.jobs', 'source_url': j['url'], 'posted_at': posted,
+        'source': 'amazon.jobs', 'source_url': j['url'], 'source_listing_url': j.get('listing_url') or j['url'], 'posted_at': posted,
     })
 
 import os as _os
@@ -148,7 +149,7 @@ if _os.path.exists(os.path.join(DATA, 'ha_jobs.json')):
             'external_id': eid, 'title': j['title'], 'company': j.get('company'),
             'governorate': g, 'city': j.get('city'), 'category': classify(j['title']),
             'employment_type': None, 'description': j.get('description'),
-            'source': 'hassanallam.com', 'source_url': j['url'], 'posted_at': j.get('posted'),
+            'source': 'hassanallam.com', 'source_url': j['url'], 'source_listing_url': j.get('listing_url') or j['url'], 'posted_at': j.get('posted'),
         })
 
 _new_source_feeds = (
@@ -177,6 +178,7 @@ for _filename, _default_source in _new_source_feeds:
             'governorate': g, 'city': city, 'category': classify(j['title']),
             'employment_type': emp_type(j.get('employment_type')), 'description': None,
             'source': j.get('source') or _default_source, 'source_url': j['url'],
+            'source_listing_url': j.get('listing_url') or j.get('source_listing_url') or j['url'],
             'posted_at': j.get('posted'), 'expires_at': j.get('expires'),
             'metadata': j.get('metadata'),
         })
@@ -198,7 +200,7 @@ for url, j in _enr.items():
         'external_id': eid, 'title': j['title'], 'company': j.get('company'),
         'governorate': g, 'city': j.get('locality') or j.get('search_location'), 'category': classify(j['title']),
         'employment_type': emp_type(j.get('employmentType')), 'description': j.get('description'),
-        'source': src_of(url), 'source_url': url, 'posted_at': j.get('datePosted'),
+        'source': src_of(url), 'source_url': url, 'source_listing_url': url, 'posted_at': j.get('datePosted'),
         'expires_at': j.get('validThrough'),
     })
 
@@ -223,27 +225,60 @@ for r in rows:
         ded[k] = r
 rows = list(ded.values())
 new_only = os.environ.get('SH8LNA_ONLY_NEW_JOBS') == '1'
+verified_external_ids = []
+new_external_ids = []
 if new_only:
-    # The recurring publish grant is add-only: never merge into a pre-existing
-    # record or patch its salary/contact metadata during an automatic pass.
-    existing_ids = set()
+    # New-only passes may stage genuinely new IDs and retry DB rows whose
+    # source was validated previously but whose static build did not finish.
+    existing_by_external_id = {}
     offset = 0
     while True:
         req = urllib.request.Request(
-            SB + '/rest/v1/jobs?select=external_id&limit=1000&offset=' + str(offset),
+            SB + '/rest/v1/jobs?select=id,external_id&limit=1000&offset=' + str(offset),
             headers={'apikey': SK, 'Authorization': 'Bearer ' + SK})
         with urllib.request.urlopen(req, timeout=60) as f:
             page = json.loads(f.read().decode('utf-8'))
-        existing_ids.update(r.get('external_id') for r in page if r.get('external_id'))
+        existing_by_external_id.update({r['external_id']: str(r['id']) for r in page if r.get('external_id') and r.get('id')})
         if len(page) < 1000:
             break
         offset += 1000
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, 'data', 'jobs.json'), encoding='utf-8') as f:
+        published = json.load(f)
+    published_ids = {str(r.get('id')) for r in (published.get('jobs') or []) if r.get('id')}
     source_count = len(rows)
-    rows = [r for r in rows if r.get('external_id') not in existing_ids]
-    print('new-only mode: skipped existing source rows', source_count - len(rows),
-          '| new rows to insert', len(rows))
+    candidates = []
+    pending_count = 0
+    already_published_count = 0
+    for row in rows:
+        eid = row.get('external_id')
+        existing_id = existing_by_external_id.get(eid)
+        if existing_id and existing_id in published_ids:
+            already_published_count += 1
+            continue
+        if existing_id:
+            pending_count += 1
+        candidates.append(row)
+    print('new-only mode: skipped already published source rows', already_published_count,
+          '| fresh rows', len(candidates) - pending_count, '| pending unpublished retries', pending_count)
+
+    checked_rows, rejected = validate_new_job_rows(candidates)
+    for row, reasons in rejected:
+        print('skip source row because listing/apply route did not validate:',
+              row.get('external_id'), '|', '; '.join(reasons))
+    if rejected:
+        print('unverified source rows skipped:', len(rejected))
+    verified_external_ids = [r['external_id'] for r in checked_rows if r.get('external_id')]
+    new_external_ids = list(verified_external_ids)
+    rows = [r for r in checked_rows if r.get('external_id') not in existing_by_external_id]
+    manifest_path = os.environ.get('SH8LNA_VERIFIED_NEW_IDS_FILE')
+    if manifest_path:
+        with open(manifest_path, 'w', encoding='utf-8') as f:
+            json.dump(verified_external_ids, f, ensure_ascii=False)
+else:
+    new_external_ids = [r['external_id'] for r in rows if r.get('external_id')]
 print('rows to upsert', len(rows))
-new_external_ids = [r['external_id'] for r in rows if r.get('external_id')]
 
 def upsert(batch):
     req = urllib.request.Request(

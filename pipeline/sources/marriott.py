@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from job_metadata import extract_job_metadata
 from mustakbil import decode_objects
+from source_validation import unavailable_reason
 VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'}
 
 
@@ -131,6 +132,9 @@ def main():
             continue
         detail_parser = TreeParser()
         detail_parser.feed(detail_html)
+        if unavailable_reason(detail_html):
+            print('Marriott detail skipped: source reports job unavailable')
+            continue
         detail_nodes = list(walk(detail_parser.root))
         detail_anchors = [n for n in detail_nodes if n.tag == 'a' and n.attrs.get('href')]
         map_link = next((a.attrs['href'] for a in detail_anchors if 'maps.google.' in a.attrs['href'] and 'maps' in a.attrs['href']), None)
@@ -170,6 +174,7 @@ def main():
             'source': 'marriott.com',
             # Preserve Marriott's original Apply button destination.
             'url': apply_link,
+            'listing_url': detail_url,
             'posted': None,
             'metadata': metadata,
         })
