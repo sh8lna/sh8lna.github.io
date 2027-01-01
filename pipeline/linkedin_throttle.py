@@ -67,6 +67,12 @@ def save_state(state):
             f.write("\n")
         os.chmod(temp_name, 0o600)
         os.replace(temp_name, path)
+        # Treat a state write as successful only after the exact state can be
+        # read back. The caller records an attempt before any LinkedIn request.
+        with path.open("r", encoding="utf-8") as f:
+            persisted = json.load(f)
+        if persisted != state:
+            raise OSError("throttle state read-back did not match")
     finally:
         if os.path.exists(temp_name):
             os.unlink(temp_name)
