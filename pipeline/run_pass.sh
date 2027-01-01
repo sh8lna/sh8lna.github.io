@@ -21,16 +21,45 @@ if ! snapshot_published_jobs > "$SNAPSHOT_PUBLISHED"; then
   echo "published-feed baseline snapshot FAILED"; exit 1
 fi
 if [ "${SKIP_LINKEDIN_COLLECTION:-0}" = "1" ]; then
-  echo "== 1/10 LinkedIn collection skipped after a 429; using already collected candidates"
+  echo "== 1/10 LinkedIn collection skipped by pass flag"
+  export SKIP_LINKEDIN_COLLECTION=1
+elif python3 linkedin_throttle.py eligible; then
+  if python3 linkedin_throttle.py mark-attempt; then
+    echo "== 1/10 collect public LinkedIn search pages"
+    if python3 collect_linkedin.py; then
+      :
+    else
+      linkedin_rc=$?
+      if [ "$linkedin_rc" -eq 75 ]; then
+        echo "LinkedIn search hit HTTP 429; stopping LinkedIn work for this pass"
+        export SKIP_LINKEDIN_COLLECTION=1
+      else
+        echo "LinkedIn collection failed; continuing with available sources"
+      fi
+    fi
+  else
+    echo "LinkedIn throttle state could not record the attempt; skipping LinkedIn this pass"
+    export SKIP_LINKEDIN_COLLECTION=1
+  fi
 else
-  echo "== 1/10 collect public LinkedIn search pages"; python3 collect_linkedin.py || echo "LinkedIn collection failed; continuing with available sources"
+  echo "LinkedIn skipped by the daily throttle, cooldown, or disabled state"
+  export SKIP_LINKEDIN_COLLECTION=1
 fi
 echo "== 2/10 prioritize queue"; python3 prioritize.py || echo "prioritize failed; continuing in the collected order"
 echo "== 3/10 LinkedIn details"
 if [ "${SKIP_LINKEDIN_COLLECTION:-0}" = "1" ]; then
-  echo "LinkedIn details skipped after a 429; leaving the existing queue untouched"
+  echo "LinkedIn details skipped; no LinkedIn retry this pass"
 else
-  python3 enrich_linkedin.py || echo "LinkedIn details failed (rate limited?)"
+  if python3 enrich_linkedin.py; then
+    :
+  else
+    linkedin_rc=$?
+    if [ "$linkedin_rc" -eq 75 ]; then
+      echo "LinkedIn detail enrichment hit HTTP 429; stopping LinkedIn work for this pass"
+    else
+      echo "LinkedIn details failed (rate limited?)"
+    fi
+  fi
 fi
 echo "== 4/10 Hassan Allam"; python3 sources/hassan_allam.py || echo "Hassan Allam fetch failed (continuing)"
 echo "== 5/10 Mustakbil Egypt jobs (up to 10)"; python3 sources/mustakbil.py || echo "Mustakbil fetch failed (continuing)"

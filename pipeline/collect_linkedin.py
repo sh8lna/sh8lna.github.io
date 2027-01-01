@@ -9,6 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from linkedin_throttle import mark_rate_limited
 
 DATA = Path(os.environ.get('SH8LNA_DATA', '/tmp'))
 ROOT = Path(__file__).resolve().parent.parent
@@ -129,6 +130,7 @@ def main():
     page_count = 0
     all_ok = True
     parsed_any = False
+    rate_limited = False
 
     for index, query in enumerate(queries):
         try:
@@ -152,6 +154,7 @@ def main():
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
                 print('LinkedIn HTTP 429 after', page_count, 'pages; stopping without retry')
+                rate_limited = True
             else:
                 print('LinkedIn search failed with HTTP', exc.code, '; cursor stays put')
             all_ok = False
@@ -164,6 +167,12 @@ def main():
             time.sleep(DELAY_SECONDS)
 
     save_items(items)
+    if rate_limited:
+        try:
+            mark_rate_limited()
+        except Exception as exc:
+            print('Could not persist LinkedIn rate-limit state:', type(exc).__name__)
+        raise SystemExit(75)
     if all_ok and parsed_any:
         state['secondary_index'] = (state['secondary_index'] + 1) % len(SECONDARY_QUERIES)
         STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

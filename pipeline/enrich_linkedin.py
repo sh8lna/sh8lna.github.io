@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import re, json, urllib.request, urllib.error, time, os, html
 from creds import cred
+from linkedin_throttle import mark_rate_limited
 DATA = os.environ.get('SH8LNA_DATA', '/tmp')
 
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
@@ -22,7 +23,7 @@ try:
     order = sorted(order, key=lambda kv: idx.get(kv[0], 10**9))
 except Exception:
     pass
-MAX_DETAILS = min(6, max(0, int(os.environ.get('LINKEDIN_DETAIL_LIMIT', '6'))))
+MAX_DETAILS = min(3, max(0, int(os.environ.get('LINKEDIN_DETAIL_LIMIT', '3'))))
 todo = [(u, it) for u, it in order if u not in enr][:MAX_DETAILS]
 print('items', len(items), 'done', len(enr), 'todo', len(todo), flush=True)
 
@@ -90,10 +91,12 @@ def fetch(pair):
 
 
 got = 0
+rate_limited = False
 for index, pair in enumerate(todo):
     result = fetch(pair)
     if result == 'RATE_LIMITED':
         print('LinkedIn HTTP 429; stopping details for this pass and preserving the remaining queue')
+        rate_limited = True
         break
     if result:
         enr[result[0]] = result[1]
@@ -108,3 +111,9 @@ for index, pair in enumerate(todo):
 
 json.dump(enr, open(enr_path, 'w'), ensure_ascii=False)
 print('enriched total', len(enr), 'added', got)
+if rate_limited:
+    try:
+        mark_rate_limited()
+    except Exception as exc:
+        print('Could not persist LinkedIn rate-limit state:', type(exc).__name__)
+    raise SystemExit(75)
